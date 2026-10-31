@@ -1,0 +1,64 @@
+name: Build macOS
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      VST3_SDK_TAG: v3.8.1_build_84
+
+    steps:
+      - name: 1. Obter o código do repositório
+        uses: actions/checkout@v4
+
+      - name: 2. Descarregar o VST3 SDK da Steinberg (licença MIT)
+        run: |
+          git clone --depth 1 --branch "$VST3_SDK_TAG" --recursive --shallow-submodules \
+            https://github.com/steinbergmedia/vst3sdk.git vst3sdk
+
+      - name: 3. Verificar os shaders Metal
+        run: |
+          if ! xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain || true
+          fi
+          if xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+            xcrun -sdk macosx metal -c resource/visuals.metal -o "$RUNNER_TEMP/visuals.air"
+            echo "Shaders OK"
+          else
+            echo "::warning::Compilador Metal indisponível; os shaders serão verificados ao abrir o plugin."
+          fi
+
+      - name: 4. Configurar o projeto (Intel + Apple Silicon)
+        run: |
+          cmake -S . -B build -G Xcode \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DSMTG_CREATE_PLUGIN_LINK=OFF
+
+      - name: 5. Compilar (inclui o teste oficial da Steinberg)
+        run: cmake --build build --config Release --target MugenVisualizer -- -quiet
+
+      - name: 6. Assinar o plugin (ad-hoc)
+        run: |
+          PLUGIN=$(find build -type d -name "MugenVisualizer.vst3" -path "*Release*" | head -n 1)
+          if [ -z "$PLUGIN" ]; then echo "Plugin não encontrado"; exit 1; fi
+          echo "PLUGIN_PATH=$PLUGIN" >> "$GITHUB_ENV"
+          codesign --force --deep --sign - "$PLUGIN"
+          codesign --verify --deep --verbose=2 "$PLUGIN"
+          lipo -info "$PLUGIN/Contents/MacOS/MugenVisualizer"
+
+      - name: 7. Empacotar em .zip
+        run: |
+          mkdir -p dist
+          ditto -c -k --keepParent "$PLUGIN_PATH" dist/MugenVisualizer-macOS.zip
+
+      - name: 8. Publicar o plugin para descarregar
+        uses: actions/upload-artifact@v4
+        with:
+          name: MugenVisualizer-macOS
+          path: dist/MugenVisualizer-macOS.zip
+          retention-days: 30

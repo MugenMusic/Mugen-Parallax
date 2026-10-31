@@ -12,7 +12,7 @@
 namespace Mugen {
 
 const char* const kSceneNames[kNumScenes] = {
-	"Túnel", "Nébula", "Grelha", "Órbita", "Onda"
+	"Túnel", "Nébula", "Grelha", "Órbita", "Onda", "Maré", "Vitral"
 };
 
 const char* const kPaletteNames[kNumPalettes] = {
@@ -24,6 +24,12 @@ const char* const kSymmetryNames[kNumSymmetries] = {
 };
 
 const int kSymmetrySegments[kNumSymmetries] = { 1, 2, 3, 4, 5, 6, 8, 12 };
+
+const char* const kAutoSceneNames[kNumAutoScene] = {
+	"Off", "4 compassos", "8 compassos", "16 compassos"
+};
+
+const int kAutoSceneBars[kNumAutoScene] = { 0, 4, 8, 16 };
 
 static const ParamSpec kSpecs[kNumParams] = {
 	// id                 nome completo          curto          tipo               def   n  itens            min    max   autom.
@@ -41,6 +47,9 @@ static const ParamSpec kSpecs[kNumParams] = {
 	{ kParamBeatReact,   "Reação ao beat",      "Beat",        ParamKind::Percent, 0.60, 0, nullptr,          0.0,   1.0,  true },
 	{ kParamHue,         "Matiz",               "Matiz",       ParamKind::Degrees, 0.0,  0, nullptr,          0.0, 360.0,  true },
 	{ kParamBrightness,  "Brilho",              "Brilho",      ParamKind::Percent, 0.60, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamTempoSync,   "Sincronizar com DAW", "Sinc. DAW",   ParamKind::Toggle,  1.0,  0, nullptr,          0.0,   1.0,  true },
+	{ kParamAutoScene,   "Cena automática",     "Auto cena",   ParamKind::List,    0.0,  kNumAutoScene, kAutoSceneNames, 0.0, 0.0, true },
+	{ kParamSafeMode,    "Modo seguro",         "Modo seguro", ParamKind::Toggle,  0.0,  0, nullptr,          0.0,   1.0,  true },
 };
 
 //------------------------------------------------------------------------------

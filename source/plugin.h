@@ -65,12 +65,16 @@ public:
 	// Saber se o host está a enviar áudio (para mostrar "sem sinal").
 	double secondsSinceLastProcess () const;
 
+	// Relógio comum ao áudio e à interface (segundos, monotónico).
+	static double clockSeconds ();
+
 private:
 	template <typename SampleType>
 	void processAudio (SampleType** in, SampleType** out, Steinberg::int32 numInChannels,
 	                   Steinberg::int32 numOutChannels, Steinberg::int32 numSamples, bool analyzeIt);
 
 	void applyAudioParams ();
+	void readTransport (const Steinberg::Vst::ProcessContext* ctx, double blockTime);
 
 	AudioAnalyzer analyzer;
 
@@ -81,6 +85,7 @@ private:
 	double appliedSmoothing = -1.0;
 
 	std::mutex uiFetchMutex;           // vários editores abertos → um de cada vez
+	VisualFrame uiFrameCache;          // última análise entregue à interface
 	std::atomic<double> lastProcessTime {0.0};
 };
 

@@ -36,6 +36,19 @@ public:
 	void setSensitivityDb (float db) noexcept;
 	void setSmoothing (float amount01) noexcept;
 
+	// Informação de transporte da DAW para o bloco atual (thread de áudio).
+	struct Transport
+	{
+		bool valid = false;
+		bool playing = false;
+		double tempo = 0.0;
+		double quarters = 0.0;
+		double barStart = 0.0;
+		double barLength = 4.0;
+		double wallTime = 0.0;
+	};
+	void setTransport (const Transport& t) noexcept { transport = t; }
+
 	// Empurra áudio. 'right' pode ser nullptr (mono). 'left' nullptr = silêncio.
 	void pushAudio (const float* left, const float* right, int numSamples) noexcept;
 
@@ -99,6 +112,14 @@ private:
 	int intervalPos = 0;
 	int intervalCount = 0;
 	float bpm = 0.f;
+
+	// Acentos fortes
+	float longRms = 0.f;              // volume médio lento (~4 s)
+	float signalSeconds = 0.f;        // há quanto tempo há som contínuo
+	double secondsSinceAccent = 10.0;
+	uint32_t accentCount = 0;
+
+	Transport transport;
 
 	uint64_t frameIndex = 0;
 	float waveform[kWaveformSize];

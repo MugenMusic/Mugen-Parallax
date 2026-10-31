@@ -106,7 +106,10 @@ void AudioAnalyzer::reset ()
 	beatStrength = 0.f;
 	intervalPos = intervalCount = 0;
 	bpm = 0.f;
-	// beatCount e frameIndex continuam a contar (a interface usa-os para detetar mudanças)
+	longRms = 0.f;
+	signalSeconds = 0.f;
+	secondsSinceAccent = 10.0;
+	// beatCount, accentCount e frameIndex continuam a contar (a interface usa-os para detetar mudanças)
 }
 
 //------------------------------------------------------------------------------
@@ -253,6 +256,15 @@ void AudioAnalyzer::analyze () noexcept
 	const float hopRms = static_cast<float> (std::sqrt (sumSq / std::max (1, hopSize))) * sensitivityGain;
 	rms = follow (rms, clamp01 ((ampToDb (hopRms) + 60.f) / 60.f), attack, release);
 	peak = std::max (clamp01 ((ampToDb (hopPeak * sensitivityGain) + 60.f) / 60.f), peak - dt * 1.2f);
+	// volume "de fundo" lento (~4 s): serve de referência para detetar o drop
+	// quanto tempo seguido há som (o volume de fundo só é fiável após uns segundos)
+	if (rms > 0.12f)
+		signalSeconds += dt;
+	else if (rms < 0.05f)
+		signalSeconds = 0.f;
+	// nos primeiros segundos de som, o volume de fundo apanha-o depressa;
+	// depois passa a mover-se devagar (~4 s) para servir de referência
+	longRms += (rms - longRms) * smoothingCoef (signalSeconds < 3.f ? 0.3f : 4.0f, dt);
 
 	// 5) brilho do som (centro espetral) em escala logarítmica
 	float c01 = 0.f;
@@ -298,6 +310,14 @@ void AudioAnalyzer::analyze () noexcept
 	f.beatCount = beatCount;
 	f.beatStrength = beatStrength;
 	f.bpmEstimate = bpm;
+	f.accentCount = accentCount;
+	f.hostTransportValid = transport.valid;
+	f.hostPlaying = transport.playing;
+	f.hostTempo = transport.tempo;
+	f.hostQuarters = transport.quarters;
+	f.hostBarStart = transport.barStart;
+	f.hostBarLength = transport.barLength;
+	f.hostWallTime = transport.wallTime;
 	f.frameIndex = ++frameIndex;
 	f.sampleRate = static_cast<float> (sampleRate);
 	output.publish ();
@@ -307,6 +327,7 @@ void AudioAnalyzer::analyze () noexcept
 void AudioAnalyzer::detectBeat (float fluxNow, float hopSeconds) noexcept
 {
 	secondsSinceBeat += hopSeconds;
+	secondsSinceAccent += hopSeconds;
 
 	// média e desvio padrão do histórico recente
 	float mean = 0.f, var = 0.f;
@@ -352,6 +373,16 @@ void AudioAnalyzer::detectBeat (float fluxNow, float hopSeconds) noexcept
 					bpm = (bpm <= 0.f) ? b : bpm + (b - bpm) * 0.3f;
 				}
 			}
+		}
+
+		// Acento forte: beat depois de uma pausa, ou salto grande de energia (drop)
+		const bool afterRest = secondsSinceBeat >= 1.2;
+		const bool energyJump = (signalSeconds > 3.f) && (rms > longRms + 0.12f) && (rms > longRms * 1.25f);
+		if ((afterRest || energyJump) && secondsSinceAccent >= 1.5)
+		{
+			++accentCount;
+			secondsSinceAccent = 0.0;
+			longRms = rms; // nova referência: o nível do drop passa a ser o "normal"
 		}
 
 		secondsSinceBeat = 0.0;

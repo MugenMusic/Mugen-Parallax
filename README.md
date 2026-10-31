@@ -2,6 +2,8 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
+Versão atual: **0.0.2** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
 Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais dentro da DAW do Photism, mas com cenas, motor e interface próprios.
@@ -16,7 +18,9 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 | Graves / médios / agudos | zoom, distorção, faíscas |
 | Volume (RMS) e pico | tamanho e espessura |
 | Brilho do som (centro espetral) | deriva de cor |
-| Transientes + beats do kick | pulsos, flashes, glitch |
+| Transientes + beats do kick | pulsos, flashes, glitch, ondulações |
+| Acentos fortes (o "drop", ou um beat depois de uma pausa) | mudam a estrutura de cada cena |
+| Tempo e compasso da DAW | pulsos na grelha, rotação presa ao compasso, cena automática |
 | BPM estimado | mostrado no canto |
 | Largura estéreo | rotação extra |
 | Forma de onda estabilizada | cena *Onda* |
@@ -28,6 +32,10 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 3. **Grelha** — matriz de pontos instanciados, cada célula reage a uma banda
 4. **Órbita** — anel de barras espetrais com partículas em órbita
 5. **Onda** — osciloscópio com rastos
+6. **Maré** — superfície de água vista de cima; cada beat é uma pedra que lança ondas
+7. **Vitral** — vidro colorido em células; cada célula acende com a sua frequência
+
+Em cada **acento forte** a cena muda de estrutura: o Túnel muda o número de pétalas e lança uma onda de choque, a Nébula salta para outra zona, a Grelha muda de densidade, a Órbita muda o número de barras, a Onda ganha cópias e o Vitral corta o vidro de outra forma.
 
 ## Controlos
 
@@ -46,8 +54,17 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 | Beat | força da reação aos beats |
 | Matiz | roda todas as cores |
 | Brilho | exposição geral |
+| Sinc. DAW | pulsos no tempo da DAW (mais forte no 1.º tempo) e rotação presa ao compasso |
+| Auto cena | muda de cena sozinho a cada 4, 8 ou 16 compassos |
+| Modo seguro | no máximo ~3 pulsos por segundo, sem flash nem glitch, subidas suaves |
 
-Todos os controlos são automatizáveis na DAW. **Alt + clique** num slider repõe o valor original. A janela pode ser redimensionada.
+Todos os controlos são automatizáveis na DAW. **Duplo-clique** ou **Alt + clique** num slider repõe o valor original. A janela pode ser redimensionada.
+
+### Janela Palco
+
+O botão **Abrir Palco** abre uma janela só com os visuais. Arrasta-a para o segundo ecrã ou projetor e carrega em **F** (ou duplo-clique) para ecrã inteiro; **Esc** sai. O cursor esconde-se sozinho. Enquanto o Palco está aberto, a pré-visualização no plugin baixa para 30 fps para poupar a GPU. Fechar o plugin fecha também o Palco.
+
+> O Modo seguro reduz flashes mas não é uma garantia médica. Em público, avisa que há luzes intermitentes.
 
 ---
 
@@ -91,12 +108,17 @@ source/shared/triplebuffer.h    ponte sem bloqueios áudio → interface
 source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 ```
 
+## Histórico
+
+- **0.0.2** — sincronização com a DAW, acentos fortes, Modo seguro, janela Palco, cena automática, duplo-clique para repor, cenas Maré e Vitral. Projetos feitos com a 0.0.1 abrem com a mesma cena.
+- **0.0.1** (mostrava "v1.0") — primeira versão: 5 cenas, feedback, simetria, glitch, 13 controlos.
+
 ## Próximas fases
 
-- Janela separada / ecrã inteiro para projetar (VJ)
-- Versão Windows (Direct3D 11)
-- Mais cenas e presets
-- Entrada MIDI para mudar de cena
+- 0.0.3 — lentes fotográficas (grão, fugas de luz, bokeh, dupla exposição, reflexo de água) e editor de paleta
+- 0.0.4 — presets com transição suave
+- 0.0.5 — cenas Raiz, Pólen e Tinta (com desenho), notas MIDI para mudar de cena
+- Depois — sidechain, Syphon, gravação de vídeo, versão Windows
 
 ---
 

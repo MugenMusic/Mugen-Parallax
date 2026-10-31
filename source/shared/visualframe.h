@@ -33,6 +33,19 @@ struct VisualFrame
 	float beatStrength = 0.f; // força do último beat (0..1)
 	float bpmEstimate = 0.f;  // estimativa simples de BPM (0 = desconhecido)
 
+	// Acento forte: um beat depois de uma pausa ou com um salto grande de
+	// energia (tipicamente o "drop"). Usado para mudanças de estrutura.
+	uint32_t accentCount = 0;
+
+	// Transporte da DAW (tempo e posição na música)
+	bool hostTransportValid = false; // a DAW enviou tempo e posição
+	bool hostPlaying = false;
+	double hostTempo = 0.0;          // BPM
+	double hostQuarters = 0.0;       // posição em semínimas desde o início
+	double hostBarStart = 0.0;       // posição (semínimas) do início do compasso atual
+	double hostBarLength = 4.0;      // duração do compasso em semínimas (4/4 = 4)
+	double hostWallTime = 0.0;       // relógio (s) do momento a que a posição se refere
+
 	uint64_t frameIndex = 0; // contador de análises (para saber se há dados novos)
 	float sampleRate = 44100.f;
 };

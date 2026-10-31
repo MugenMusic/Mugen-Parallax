@@ -1,16 +1,20 @@
 // =============================================================================
 //  Mugen Visualizer — interface gráfica para macOS (Cocoa + Metal)
-//  Made by Mugen
+//  Made by Mugen — versão 0.0.2
 //
 //  Estrutura:
 //    MacVisualView (C++, IPlugView do VST3)
-//      └── MugenVis100MainView (NSView)
-//            ├── MTKView  ← desenhado pela GPU a 60 fps pelo MugenVis100Renderer
-//            ├── etiqueta de informação (BPM / sem sinal)
-//            └── painel de controlos (menus + sliders ligados aos parâmetros)
+//      └── MugenVis002MainView (NSView)
+//            ├── MTKView  ← desenhado pela GPU pelo MugenVis002Renderer
+//            ├── etiqueta de informação (cena / BPM / sem sinal)
+//            └── painel de controlos (menus, caixas, sliders, botão Palco)
 //
-//  Os nomes das classes Objective-C têm o prefixo "MugenVis100" para não
-//  colidirem com outros plugins carregados no mesmo programa.
+//    MugenVis002Stage (janela "Palco")
+//      └── MugenVis002StageView (MTKView) ← o seu próprio renderer
+//          Só visuais; F ou duplo-clique = ecrã inteiro; Esc sai.
+//
+//  Os nomes das classes Objective-C têm o prefixo "MugenVis002" (muda a cada
+//  versão) para nunca colidirem com outra versão ou outro plugin carregado.
 //  Compilado com ARC (-fobjc-arc).
 // =============================================================================
 #import <Cocoa/Cocoa.h>
@@ -27,6 +31,7 @@
 #include "public.sdk/source/vst/vsteditcontroller.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstring>
 
@@ -49,27 +54,35 @@ enum UniformIndex
 	kUScene, kUPalette, kUSymmetry, kUFeedback,
 	kUZoom, kURotation, kUWarp, kUGlitch,
 	kUBeatReact, kUHue, kUBrightness, kUStereo,
-	kUBeatCount, kUBassPhase, kUActive,
+	kUBeatCount, kUBassPhase, kUActive, kUAccentSeed,
+	kUAccentPulse, kUSpin, kUSafe,
 	kUCount = 32
 };
+
+constexpr int kNumRipples = 8;
 
 static NSColor* MVColor (CGFloat r, CGFloat g, CGFloat b, CGFloat a = 1.0)
 {
 	return [NSColor colorWithCalibratedRed:r green:g blue:b alpha:a];
 }
 
+static NSString* MVString (const char* utf8)
+{
+	return utf8 ? [NSString stringWithUTF8String:utf8] : @"";
+}
+
 // =============================================================================
 #pragma mark - Renderer (GPU)
 // =============================================================================
-@interface MugenVis100Renderer : NSObject <MTKViewDelegate>
+@interface MugenVis002Renderer : NSObject <MTKViewDelegate>
 - (instancetype)initWithPlugin:(MugenVisualizer*)plugin view:(MTKView*)view;
 - (void)detach;
 - (NSString*)errorText;
-- (float)currentBpm;
 - (BOOL)hasSignal;
+- (NSString*)statusText;
 @end
 
-@implementation MugenVis100Renderer
+@implementation MugenVis002Renderer
 {
 	MugenVisualizer* _plugin; // não é dono: o EditorView mantém o plugin vivo
 	id<MTLDevice> _device;
@@ -85,10 +98,21 @@ static NSColor* MVColor (CGFloat r, CGFloat g, CGFloat b, CGFloat a = 1.0)
 	VisualFrame _frame;
 	double _startTime;
 	double _lastTime;
-	float _beatPulse;
+	float _beatTarget;      // pulso "pedido" pelos beats
+	float _beatPulse;       // pulso efetivo (no Modo seguro sobe devagar)
 	uint32_t _lastBeatCount;
+	uint32_t _lastAccentCount;
+	float _accentSeed;
+	float _accentPulse;
+	long _lastGridBeat;
+	double _lastPulseTime;
 	float _bassPhase;
 	BOOL _active;
+	BOOL _syncRunning;
+	int _scene;
+	float _ripples[kNumRipples * 4]; // x, y, nascimento, força
+	int _rippleIndex;
+	uint32_t _rng;
 	NSString* _error;
 }
 
@@ -102,12 +126,31 @@ static NSColor* MVColor (CGFloat r, CGFloat g, CGFloat b, CGFloat a = 1.0)
 	_device = view.device;
 	_startTime = CACurrentMediaTime ();
 	_lastTime = _startTime;
+	_beatTarget = 0.f;
 	_beatPulse = 0.f;
 	_lastBeatCount = 0;
+	_lastAccentCount = 0;
+	_accentSeed = 0.f;
+	_accentPulse = 0.f;
+	_lastGridBeat = LONG_MIN;
+	_lastPulseTime = -10.0;
 	_bassPhase = 0.f;
 	_active = NO;
+	_syncRunning = NO;
+	_scene = 0;
+	_rippleIndex = 0;
+	_rng = 0x9E3779B9u;
+	std::memset (_ripples, 0, sizeof (_ripples));
 	_texWidth = 0;
 	_texHeight = 0;
+
+	if (plugin)
+	{
+		// começar a contar a partir do estado atual (sem "beats fantasma" ao abrir)
+		plugin->fetchVisualFrame (_frame);
+		_lastBeatCount = _frame.beatCount;
+		_lastAccentCount = _frame.accentCount;
+	}
 
 	if (!_device)
 	{
@@ -175,8 +218,24 @@ static NSColor* MVColor (CGFloat r, CGFloat g, CGFloat b, CGFloat a = 1.0)
 }
 
 - (NSString*)errorText { return _error; }
-- (float)currentBpm { return _frame.bpmEstimate; }
 - (BOOL)hasSignal { return _active && _frame.rms > 0.02f; }
+
+- (NSString*)statusText
+{
+	NSString* scene = MVString (Mugen::kSceneNames[std::clamp (_scene, 0, Mugen::kNumScenes - 1)]);
+	if (_syncRunning && _frame.hostTempo > 0.0)
+		return [NSString stringWithFormat:@"%@  ·  %.0f BPM (DAW)", scene, _frame.hostTempo];
+	if (_frame.bpmEstimate > 0.f)
+		return [NSString stringWithFormat:@"%@  ·  ~%.0f BPM", scene, _frame.bpmEstimate];
+	return scene;
+}
+
+// Gerador pseudo-aleatório simples (posições das ondulações)
+- (float)random01
+{
+	_rng = _rng * 1664525u + 1013904223u;
+	return (float)((_rng >> 8) & 0xFFFFFF) / 16777216.0f;
+}
 
 // Cria (ou recria) as duas texturas de feedback e limpa-as a preto
 - (void)ensureTexturesWidth:(NSUInteger)w height:(NSUInteger)h
@@ -238,6 +297,16 @@ static NSColor* MVColor (CGFloat r, CGFloat g, CGFloat b, CGFloat a = 1.0)
 	_frame.flux *= factor;
 }
 
+- (void)addRippleStrength:(float)strength time:(float)t aspect:(float)aspect
+{
+	float* r = &_ripples[_rippleIndex * 4];
+	r[0] = ([self random01] - 0.5f) * aspect * 0.9f;
+	r[1] = ([self random01] - 0.5f) * 0.8f;
+	r[2] = t;
+	r[3] = strength;
+	_rippleIndex = (_rippleIndex + 1) % kNumRipples;
+}
+
 - (void)drawInMTKView:(MTKView*)view
 {
 	if (!_plugin || !_feedbackPSO || !_postPSO || !_queue)
@@ -255,6 +324,13 @@ static NSColor* MVColor (CGFloat r, CGFloat g, CGFloat b, CGFloat a = 1.0)
 	const float dt = (float)std::clamp (now - _lastTime, 0.0, 0.1);
 	_lastTime = now;
 	const float tsec = (float)std::fmod (now - _startTime, 100000.0);
+	const float aspect = (float)w / (float)std::max<NSUInteger> (h, 1);
+
+	// --- parâmetros ----------------------------------------------------------
+	auto P = [&] (ParamId id) { return (float)_plugin->uiParam (id); };
+	auto bipolar = [&] (ParamId id) { return P (id) * 2.0f - 1.0f; };
+	const bool sync = P (Mugen::kParamTempoSync) >= 0.5f;
+	const bool safe = P (Mugen::kParamSafeMode) >= 0.5f;
 
 	// --- áudio ---------------------------------------------------------------
 	_plugin->fetchVisualFrame (_frame);
@@ -262,20 +338,96 @@ static NSColor* MVColor (CGFloat r, CGFloat g, CGFloat b, CGFloat a = 1.0)
 	if (!_active)
 		[self fadeFrame:std::exp (-dt * 3.0f)];
 
+	// --- transporte da DAW (posição estimada para "agora") ------------------
+	const bool transport = _frame.hostTransportValid;
+	const bool hostRunning = transport && _frame.hostPlaying && _active;
+	double quarters = _frame.hostQuarters;
+	if (hostRunning)
+		quarters += (MugenVisualizer::clockSeconds () - _frame.hostWallTime) * _frame.hostTempo / 60.0;
+	const double barLen = (_frame.hostBarLength > 0.0) ? _frame.hostBarLength : 4.0;
+	_syncRunning = sync && hostRunning;
+
+	// --- pulsos (beats) ------------------------------------------------------
+	float newPulse = 0.f;
+	if (_syncRunning)
+	{
+		// grelha da DAW: um pulso por tempo, mais forte no 1.º tempo do compasso
+		const long gridBeat = (long)std::floor (quarters);
+		if (gridBeat != _lastGridBeat)
+		{
+			if (_lastGridBeat != LONG_MIN)
+			{
+				double inBar = std::fmod (quarters - _frame.hostBarStart, barLen);
+				if (inBar < 0.0)
+					inBar += barLen;
+				const bool downbeat = inBar < 0.5;
+				const float energy = std::clamp (_frame.low * 1.5f + _frame.rms * 0.5f, 0.2f, 1.0f);
+				newPulse = (downbeat ? 1.0f : 0.65f) * energy;
+			}
+			_lastGridBeat = gridBeat;
+		}
+	}
+	else
+	{
+		_lastGridBeat = LONG_MIN;
+	}
+
 	if (_frame.beatCount != _lastBeatCount)
 	{
 		_lastBeatCount = _frame.beatCount;
-		if (_active)
-			_beatPulse = std::max (_beatPulse, 0.5f + 0.5f * _frame.beatStrength);
+		if (_active && !_syncRunning)
+			newPulse = std::max (newPulse, 0.5f + 0.5f * _frame.beatStrength);
 	}
-	_beatPulse *= std::exp (-dt * 5.5f);
+
+	// Modo seguro: no máximo ~3 pulsos por segundo, mais fracos e com subida suave
+	if (newPulse > 0.f)
+	{
+		if (safe && (now - _lastPulseTime) < 0.34)
+			newPulse = 0.f;
+		else
+			_lastPulseTime = now;
+	}
+	if (newPulse > 0.f)
+	{
+		_beatTarget = std::max (_beatTarget, safe ? newPulse * 0.5f : newPulse);
+		[self addRippleStrength:newPulse time:tsec aspect:aspect];
+	}
+	_beatTarget *= std::exp (-dt * (safe ? 2.5f : 5.5f));
+	if (safe)
+		_beatPulse += (_beatTarget - _beatPulse) * (1.0f - std::exp (-dt * 10.0f));
+	else
+		_beatPulse = _beatTarget;
+
+	// --- acentos fortes (mudança de estrutura) -------------------------------
+	if (_frame.accentCount != _lastAccentCount)
+	{
+		_lastAccentCount = _frame.accentCount;
+		if (_active)
+		{
+			_accentSeed = std::fmod (_accentSeed + 1.0f, 997.0f);
+			_accentPulse = 1.0f;
+		}
+	}
+	_accentPulse *= std::exp (-dt * 1.6f);
 	_bassPhase = std::fmod (_bassPhase + _frame.low * dt * 2.0f, 1000.0f);
 
-	// --- parâmetros ----------------------------------------------------------
-	auto P = [&] (ParamId id) { return (float)_plugin->uiParam (id); };
-	auto bipolar = [&] (ParamId id) { return P (id) * 2.0f - 1.0f; };
+	// --- cena (com cena automática a cada N compassos) ----------------------
+	int scene = Mugen::normToIndex (P (Mugen::kParamScene), Mugen::kNumScenes);
+	const int autoIdx = Mugen::normToIndex (P (Mugen::kParamAutoScene), Mugen::kNumAutoScene);
+	const int autoBars = Mugen::kAutoSceneBars[autoIdx];
+	if (autoBars > 0 && transport)
+	{
+		const long bar = (long)std::floor (std::max (0.0, quarters) / barLen);
+		const long step = bar / autoBars;
+		scene = (int)((scene + step) % Mugen::kNumScenes);
+	}
+	_scene = scene;
 
-	const int scene = Mugen::normToIndex (P (Mugen::kParamScene), Mugen::kNumScenes);
+	// --- rotação presa ao compasso (uma volta em 4 compassos no máximo) ----
+	float spin = 0.f;
+	if (sync && transport)
+		spin = (float)(bipolar (Mugen::kParamRotation) * 2.0 * M_PI * std::fmod (quarters / (4.0 * barLen), 1.0));
+
 	const int palette = Mugen::normToIndex (P (Mugen::kParamPalette), Mugen::kNumPalettes);
 	const int symIdx = Mugen::normToIndex (P (Mugen::kParamSymmetry), Mugen::kNumSymmetries);
 
@@ -299,7 +451,7 @@ static NSColor* MVColor (CGFloat r, CGFloat g, CGFloat b, CGFloat a = 1.0)
 	U[kUZoom] = bipolar (Mugen::kParamZoom);
 	U[kURotation] = bipolar (Mugen::kParamRotation);
 	U[kUWarp] = P (Mugen::kParamWarp);
-	U[kUGlitch] = P (Mugen::kParamGlitch);
+	U[kUGlitch] = safe ? 0.f : P (Mugen::kParamGlitch); // Modo seguro: sem cortes/glitch
 	U[kUBeatReact] = P (Mugen::kParamBeatReact);
 	U[kUHue] = P (Mugen::kParamHue);
 	U[kUBrightness] = P (Mugen::kParamBrightness);
@@ -307,6 +459,10 @@ static NSColor* MVColor (CGFloat r, CGFloat g, CGFloat b, CGFloat a = 1.0)
 	U[kUBeatCount] = (float)(_frame.beatCount % 1000u);
 	U[kUBassPhase] = _bassPhase;
 	U[kUActive] = _active ? 1.0f : 0.0f;
+	U[kUAccentSeed] = _accentSeed;
+	U[kUAccentPulse] = _accentPulse * (safe ? 0.4f : 1.0f);
+	U[kUSpin] = spin;
+	U[kUSafe] = safe ? 1.0f : 0.0f;
 
 	id<MTLCommandBuffer> cb = [_queue commandBuffer];
 	cb.label = @"MugenVisualizer.frame";
@@ -325,6 +481,7 @@ static NSColor* MVColor (CGFloat r, CGFloat g, CGFloat b, CGFloat a = 1.0)
 	[e1 setFragmentBytes:_frame.bands length:sizeof (_frame.bands) atIndex:1];
 	[e1 setFragmentBytes:_frame.waveform length:sizeof (_frame.waveform) atIndex:2];
 	[e1 setFragmentBytes:_frame.bandsPeak length:sizeof (_frame.bandsPeak) atIndex:3];
+	[e1 setFragmentBytes:_ripples length:sizeof (_ripples) atIndex:4];
 	[e1 drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
 	[e1 endEncoding];
 
@@ -354,33 +511,221 @@ static NSColor* MVColor (CGFloat r, CGFloat g, CGFloat b, CGFloat a = 1.0)
 @end
 
 // =============================================================================
+#pragma mark - Configuração comum das vistas Metal
+// =============================================================================
+static void MVConfigureMetalView (MTKView* v, NSInteger fps)
+{
+	v.colorPixelFormat = MTLPixelFormatBGRA8Unorm;
+	v.clearColor = MTLClearColorMake (0, 0, 0, 1);
+	v.framebufferOnly = YES;
+	v.preferredFramesPerSecond = fps;
+	v.enableSetNeedsDisplay = NO;
+	v.paused = NO;
+}
+
+// =============================================================================
+#pragma mark - Janela Palco (só visuais, para ecrã inteiro / projetor)
+// =============================================================================
+@interface MugenVis002StageView : MTKView
+@end
+
+@implementation MugenVis002StageView
+
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent*)event { return YES; }
+
+- (BOOL)isFullScreen
+{
+	return self.window && (self.window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+}
+
+- (void)keyDown:(NSEvent*)event
+{
+	NSString* chars = event.charactersIgnoringModifiers.lowercaseString;
+	if ([chars isEqualToString:@"f"])
+	{
+		[self.window toggleFullScreen:nil];
+		return;
+	}
+	if (event.keyCode == 53 && [self isFullScreen]) // Esc
+	{
+		[self.window toggleFullScreen:nil];
+		return;
+	}
+	[super keyDown:event];
+}
+
+- (void)mouseDown:(NSEvent*)event
+{
+	if (event.clickCount >= 2)
+	{
+		[self.window toggleFullScreen:nil];
+		return;
+	}
+	[super mouseDown:event];
+}
+
+// Em ecrã inteiro, o cursor esconde-se 2 s depois de o rato parar
+- (void)hideCursorIfFullScreen
+{
+	if ([self isFullScreen])
+		[NSCursor setHiddenUntilMouseMoves:YES];
+}
+
+- (void)mouseMoved:(NSEvent*)event
+{
+	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector (hideCursorIfFullScreen) object:nil];
+	[self performSelector:@selector (hideCursorIfFullScreen) withObject:nil afterDelay:2.0];
+	[super mouseMoved:event];
+}
+
+- (void)stopCursorTimer
+{
+	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector (hideCursorIfFullScreen) object:nil];
+}
+
+@end
+
+//------------------------------------------------------------------------------
+@interface MugenVis002Stage : NSObject <NSWindowDelegate>
+- (instancetype)initWithPlugin:(MugenVisualizer*)plugin onClose:(void (^)(void))onClose;
+- (void)show;
+- (void)close;
+@end
+
+@implementation MugenVis002Stage
+{
+	NSWindow* _window;
+	MugenVis002StageView* _view;
+	MugenVis002Renderer* _renderer;
+	void (^_onClose) (void);
+	BOOL _closed;
+}
+
+- (instancetype)initWithPlugin:(MugenVisualizer*)plugin onClose:(void (^)(void))onClose
+{
+	self = [super init];
+	if (!self)
+		return nil;
+
+	_onClose = [onClose copy];
+	_closed = NO;
+
+	const NSRect frame = NSMakeRect (0, 0, 1280, 720);
+	_window = [[NSWindow alloc] initWithContentRect:frame
+	                                      styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+	                                                 NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable)
+	                                        backing:NSBackingStoreBuffered
+	                                          defer:NO];
+	_window.releasedWhenClosed = NO;
+	_window.title = @"Mugen Visualizer — Palco  (F ou duplo-clique: ecrã inteiro)";
+	_window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
+	_window.backgroundColor = [NSColor blackColor];
+	_window.acceptsMouseMovedEvents = YES;
+	_window.delegate = self;
+
+	_view = [[MugenVis002StageView alloc] initWithFrame:frame device:MTLCreateSystemDefaultDevice ()];
+	MVConfigureMetalView (_view, 60);
+	_renderer = [[MugenVis002Renderer alloc] initWithPlugin:plugin view:_view];
+	_view.delegate = _renderer;
+	_window.contentView = _view;
+	[_window center];
+	return self;
+}
+
+- (void)show
+{
+	[_window makeKeyAndOrderFront:nil];
+	[_window makeFirstResponder:_view];
+}
+
+- (void)teardown
+{
+	if (_closed)
+		return;
+	_closed = YES;
+	[_view stopCursorTimer];
+	_view.paused = YES;
+	_view.delegate = nil;
+	[_renderer detach];
+	_window.delegate = nil;
+}
+
+// Fechar a partir do plugin (editor fechado, plugin removido)
+- (void)close
+{
+	MugenVis002Stage* keepAlive = self; // garante que o objeto vive até ao fim deste método
+	_onClose = nil;
+	[keepAlive teardown];
+	[_window orderOut:nil];
+	[_window close];
+}
+
+// O utilizador fechou a janela
+- (void)windowWillClose:(NSNotification*)notification
+{
+	MugenVis002Stage* keepAlive = self;
+	[keepAlive teardown];
+	void (^cb) (void) = _onClose;
+	_onClose = nil;
+	if (cb)
+		cb ();
+}
+
+@end
+
+// =============================================================================
+#pragma mark - Slider com duplo-clique para repor
+// =============================================================================
+@interface MugenVis002Slider : NSSlider
+@property (nonatomic) double defaultValue;
+@end
+
+@implementation MugenVis002Slider
+
+- (void)mouseDown:(NSEvent*)event
+{
+	if (event.clickCount >= 2)
+	{
+		self.doubleValue = self.defaultValue;
+		[self sendAction:self.action to:self.target];
+		return;
+	}
+	[super mouseDown:event];
+}
+
+@end
+
+// =============================================================================
 #pragma mark - Vista principal (visuais + painel de controlos)
 // =============================================================================
-@interface MugenVis100MainView : NSView
+@interface MugenVis002MainView : NSView
 - (instancetype)initWithFrame:(NSRect)frame plugin:(MugenVisualizer*)plugin;
 - (void)detach;
 @end
 
-@implementation MugenVis100MainView
+@implementation MugenVis002MainView
 {
 	MugenVisualizer* _plugin;
 	MTKView* _mtk;
-	MugenVis100Renderer* _renderer;
+	MugenVis002Renderer* _renderer;
+	MugenVis002Stage* _stage;
 	NSView* _panel;
 	NSTextField* _title;
 	NSTextField* _credit;
+	NSButton* _stageButton;
 	NSTextField* _info;
 	NSTextField* _errorLabel;
 	NSMutableArray<NSControl*>* _controls;     // um por parâmetro visível
-	NSMutableArray<NSTextField*>* _labels;     // nome + valor por cima de cada controlo
+	NSMutableArray<NSTextField*>* _labels;     // nome (+ valor) por cima de cada controlo
 	NSTimer* _syncTimer;
 	NSMutableIndexSet* _editing;               // parâmetros a ser arrastados agora
 	double _lastUserEdit[Mugen::kNumParams];
 }
 
-static const CGFloat kPanelHeaderH = 26.0;
+static const CGFloat kPanelHeaderH = 28.0;
 static const CGFloat kRowH = 46.0;
-static const int kColumns = 7;
+static const CGFloat kCellMinW = 112.0;
 
 - (BOOL)isFlipped { return NO; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)event { return YES; }
@@ -406,15 +751,10 @@ static const int kColumns = 7;
 	// --- área dos visuais ----------------------------------------------------
 	id<MTLDevice> device = MTLCreateSystemDefaultDevice ();
 	_mtk = [[MTKView alloc] initWithFrame:NSZeroRect device:device];
-	_mtk.colorPixelFormat = MTLPixelFormatBGRA8Unorm;
-	_mtk.clearColor = MTLClearColorMake (0, 0, 0, 1);
-	_mtk.framebufferOnly = YES;
-	_mtk.preferredFramesPerSecond = 60;
-	_mtk.enableSetNeedsDisplay = NO;
-	_mtk.paused = NO;
+	MVConfigureMetalView (_mtk, 60);
 	[self addSubview:_mtk];
 
-	_renderer = [[MugenVis100Renderer alloc] initWithPlugin:plugin view:_mtk];
+	_renderer = [[MugenVis002Renderer alloc] initWithPlugin:plugin view:_mtk];
 	_mtk.delegate = _renderer;
 
 	_info = [self makeLabel:@"" size:11 weight:NSFontWeightMedium];
@@ -448,6 +788,12 @@ static const int kColumns = 7;
 	_credit.alignment = NSTextAlignmentRight;
 	[_panel addSubview:_credit];
 
+	_stageButton = [NSButton buttonWithTitle:@"Abrir Palco" target:self action:@selector (toggleStage:)];
+	_stageButton.controlSize = NSControlSizeSmall;
+	_stageButton.font = [NSFont systemFontOfSize:11];
+	_stageButton.toolTip = @"Janela só com os visuais, para ecrã inteiro ou projetor";
+	[_panel addSubview:_stageButton];
+
 	for (int i = 0; i < (int)Mugen::kNumParams; ++i)
 	{
 		const ParamSpec& spec = Mugen::paramSpec ((ParamId)i);
@@ -464,24 +810,33 @@ static const int kColumns = 7;
 		{
 			NSPopUpButton* popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
 			for (int k = 0; k < spec.numItems; ++k)
-				[popup addItemWithTitle:[NSString stringWithUTF8String:spec.items[k]]];
+				[popup addItemWithTitle:MVString (spec.items[k])];
 			popup.controlSize = NSControlSizeSmall;
 			popup.font = [NSFont systemFontOfSize:11];
 			popup.target = self;
 			popup.action = @selector (popupChanged:);
 			control = popup;
 		}
+		else if (spec.kind == ParamKind::Toggle)
+		{
+			NSButton* check = [NSButton checkboxWithTitle:@"Ligado" target:self action:@selector (toggleChanged:)];
+			check.controlSize = NSControlSizeSmall;
+			check.font = [NSFont systemFontOfSize:11];
+			control = check;
+		}
 		else
 		{
-			NSSlider* slider = [NSSlider sliderWithValue:spec.defaultNorm
-			                                    minValue:0.0
-			                                    maxValue:1.0
-			                                      target:self
-			                                      action:@selector (sliderChanged:)];
+			MugenVis002Slider* slider = [[MugenVis002Slider alloc] initWithFrame:NSZeroRect];
+			slider.minValue = 0.0;
+			slider.maxValue = 1.0;
+			slider.doubleValue = spec.defaultNorm;
+			slider.defaultValue = spec.defaultNorm;
+			slider.target = self;
+			slider.action = @selector (sliderChanged:);
 			slider.continuous = YES;
 			slider.controlSize = NSControlSizeSmall;
 			[slider sendActionOn:(NSEventMaskLeftMouseDown | NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp)];
-			slider.toolTip = @"Alt+clique: repor valor original";
+			slider.toolTip = @"Duplo-clique ou Alt+clique: repor valor original";
 			control = slider;
 		}
 		control.tag = i;
@@ -522,6 +877,8 @@ static const int kColumns = 7;
 	[_syncTimer invalidate];
 	_syncTimer = nil;
 
+	[self closeStage];
+
 	// fechar edições que tenham ficado abertas
 	if (_plugin)
 	{
@@ -540,9 +897,59 @@ static const int kColumns = 7;
 - (void)dealloc
 {
 	[_syncTimer invalidate];
+	[_stage close];
 }
 
 // -----------------------------------------------------------------------------
+#pragma mark Palco
+
+- (void)toggleStage:(id)sender
+{
+	if (_stage)
+	{
+		[self closeStage];
+		return;
+	}
+	if (!_plugin)
+		return;
+
+	__weak MugenVis002MainView* weakSelf = self;
+	_stage = [[MugenVis002Stage alloc] initWithPlugin:_plugin
+	                                         onClose:^{
+		                                         // largar o Palco só no próximo ciclo, depois de o
+		                                         // macOS terminar de fechar a janela
+		                                         dispatch_async (dispatch_get_main_queue (), ^{
+			                                         MugenVis002MainView* strongSelf = weakSelf;
+			                                         if (strongSelf)
+				                                         [strongSelf stageDidClose];
+		                                         });
+	                                         }];
+	[_stage show];
+	_stageButton.title = @"Fechar Palco";
+	_mtk.preferredFramesPerSecond = 30; // poupa a GPU enquanto o Palco desenha a 60
+}
+
+- (void)stageDidClose
+{
+	_stage = nil;
+	_stageButton.title = @"Abrir Palco";
+	_mtk.preferredFramesPerSecond = 60;
+}
+
+- (void)closeStage
+{
+	if (!_stage)
+		return;
+	MugenVis002Stage* s = _stage;
+	_stage = nil;
+	[s close];
+	_stageButton.title = @"Abrir Palco";
+	_mtk.preferredFramesPerSecond = 60;
+}
+
+// -----------------------------------------------------------------------------
+#pragma mark Layout
+
 - (void)resizeSubviewsWithOldSize:(NSSize)oldSize
 {
 	[self doLayout];
@@ -551,8 +958,10 @@ static const int kColumns = 7;
 - (void)doLayout
 {
 	const NSRect b = self.bounds;
+	const CGFloat margin = 12.0;
 	const int numControls = (int)_controls.count;
-	const int rows = std::max (1, (numControls + kColumns - 1) / kColumns);
+	const int columns = std::clamp ((int)std::floor ((b.size.width - margin * 2) / kCellMinW), 4, 9);
+	const int rows = std::max (1, (numControls + columns - 1) / columns);
 	const CGFloat panelH = kPanelHeaderH + rows * kRowH + 8.0;
 
 	_panel.frame = NSMakeRect (0, 0, b.size.width, panelH);
@@ -561,39 +970,40 @@ static const int kColumns = 7;
 	_info.frame = NSMakeRect (12, b.size.height - 24, b.size.width - 24, 16);
 	_errorLabel.frame = NSMakeRect (16, panelH + 16, b.size.width - 32, std::max<CGFloat> (20.0, b.size.height - panelH - 56));
 
-	const CGFloat margin = 12.0;
-	_title.frame = NSMakeRect (margin, panelH - kPanelHeaderH + 4, 240, 16);
-	_credit.frame = NSMakeRect (b.size.width - margin - 260, panelH - kPanelHeaderH + 5, 260, 16);
+	const CGFloat headerY = panelH - kPanelHeaderH;
+	_title.frame = NSMakeRect (margin, headerY + 6, 200, 16);
+	_credit.frame = NSMakeRect (b.size.width - margin - 220, headerY + 7, 220, 16);
+	_stageButton.frame = NSMakeRect (b.size.width - margin - 220 - 110, headerY + 3, 104, 22);
 
-	const CGFloat cellW = (b.size.width - margin * 2) / kColumns;
+	const CGFloat cellW = (b.size.width - margin * 2) / columns;
 	for (int i = 0; i < numControls; ++i)
 	{
-		const int row = i / kColumns;
-		const int col = i % kColumns;
+		const int row = i / columns;
+		const int col = i % columns;
 		const CGFloat x = margin + col * cellW;
-		const CGFloat top = panelH - kPanelHeaderH - row * kRowH;
+		const CGFloat top = headerY - row * kRowH;
 		_labels[i].frame = NSMakeRect (x + 2, top - 18, cellW - 10, 14);
 		_controls[i].frame = NSMakeRect (x, top - 42, cellW - 10, 22);
 	}
 }
 
 // -----------------------------------------------------------------------------
+#pragma mark Edição de parâmetros
+
 - (void)updateLabelAt:(NSUInteger)i
 {
 	if (!_plugin || i >= _controls.count)
 		return;
 	const ParamId pid = (ParamId)_controls[i].tag;
 	const ParamSpec& spec = Mugen::paramSpec (pid);
-	if (spec.kind == ParamKind::List)
+	if (spec.kind == ParamKind::List || spec.kind == ParamKind::Toggle)
 	{
-		_labels[i].stringValue = [NSString stringWithUTF8String:spec.shortName];
+		_labels[i].stringValue = MVString (spec.shortName);
 		return;
 	}
 	char buf[64];
 	Mugen::formatParam (spec, _plugin->uiParam (pid), buf, sizeof (buf));
-	_labels[i].stringValue = [NSString stringWithFormat:@"%@  %@",
-	                                                    [NSString stringWithUTF8String:spec.shortName],
-	                                                    [NSString stringWithUTF8String:buf]];
+	_labels[i].stringValue = [NSString stringWithFormat:@"%@  %@", MVString (spec.shortName), MVString (buf)];
 }
 
 - (NSUInteger)indexOfParam:(ParamId)pid
@@ -622,7 +1032,19 @@ static const int kColumns = 7;
 	}
 }
 
-- (void)sliderChanged:(NSSlider*)slider
+// Edição de um só golpe (menus, caixas, duplo-clique, teclado)
+- (void)singleEdit:(ParamId)pid value:(double)value
+{
+	_lastUserEdit[pid] = CACurrentMediaTime ();
+	[self beginEdit:pid];
+	_plugin->uiPerformEdit (pid, value);
+	[self endEdit:pid];
+	const NSUInteger idx = [self indexOfParam:pid];
+	if (idx != NSNotFound)
+		[self updateLabelAt:idx];
+}
+
+- (void)sliderChanged:(MugenVis002Slider*)slider
 {
 	if (!_plugin)
 		return;
@@ -631,11 +1053,15 @@ static const int kColumns = 7;
 	const NSEventType type = ev ? ev.type : NSEventTypeApplicationDefined;
 	double value = slider.doubleValue;
 
-	// Alt+clique repõe o valor original
-	if (type == NSEventTypeLeftMouseDown && (ev.modifierFlags & NSEventModifierFlagOption))
+	// Duplo-clique (tratado no slider) ou Alt+clique: repor o valor original
+	if (type == NSEventTypeLeftMouseDown &&
+	    (ev.clickCount >= 2 || (ev.modifierFlags & NSEventModifierFlagOption)))
 	{
 		value = Mugen::paramSpec (pid).defaultNorm;
 		slider.doubleValue = value;
+		[self endEdit:pid];
+		[self singleEdit:pid value:value];
+		return;
 	}
 
 	_lastUserEdit[pid] = CACurrentMediaTime ();
@@ -653,10 +1079,8 @@ static const int kColumns = 7;
 			[self endEdit:pid];
 			break;
 		default: // teclado, scroll, acessibilidade...
-			[self beginEdit:pid];
-			_plugin->uiPerformEdit (pid, value);
-			[self endEdit:pid];
-			break;
+			[self singleEdit:pid value:value];
+			return;
 	}
 
 	const NSUInteger idx = [self indexOfParam:pid];
@@ -670,11 +1094,14 @@ static const int kColumns = 7;
 		return;
 	const ParamId pid = (ParamId)popup.tag;
 	const ParamSpec& spec = Mugen::paramSpec (pid);
-	const double value = Mugen::indexToNorm ((int)popup.indexOfSelectedItem, spec.numItems);
-	_lastUserEdit[pid] = CACurrentMediaTime ();
-	[self beginEdit:pid];
-	_plugin->uiPerformEdit (pid, value);
-	[self endEdit:pid];
+	[self singleEdit:pid value:Mugen::indexToNorm ((int)popup.indexOfSelectedItem, spec.numItems)];
+}
+
+- (void)toggleChanged:(NSButton*)check
+{
+	if (!_plugin)
+		return;
+	[self singleEdit:(ParamId)check.tag value:(check.state == NSControlStateValueOn) ? 1.0 : 0.0];
 }
 
 // -----------------------------------------------------------------------------
@@ -702,13 +1129,21 @@ static const int kColumns = 7;
 		if (!userBusy)
 		{
 			const double v = _plugin->uiParam (pid);
+			const ParamSpec& spec = Mugen::paramSpec (pid);
+			// atenção: NSPopUpButton é uma subclasse de NSButton — testar primeiro
 			if ([c isKindOfClass:[NSPopUpButton class]])
 			{
-				const ParamSpec& spec = Mugen::paramSpec (pid);
 				const NSInteger idx = Mugen::normToIndex (v, spec.numItems);
 				NSPopUpButton* popup = (NSPopUpButton*)c;
 				if (popup.indexOfSelectedItem != idx)
 					[popup selectItemAtIndex:idx];
+			}
+			else if ([c isKindOfClass:[NSButton class]])
+			{
+				NSButton* check = (NSButton*)c;
+				const NSControlStateValue st = (v >= 0.5) ? NSControlStateValueOn : NSControlStateValueOff;
+				if (check.state != st)
+					check.state = st;
 			}
 			else if (std::fabs (c.doubleValue - v) > 1.0e-6)
 			{
@@ -720,14 +1155,9 @@ static const int kColumns = 7;
 
 	// informação no canto
 	if (![_renderer hasSignal])
-	{
 		_info.stringValue = @"Sem sinal de áudio — toca algo nesta pista";
-	}
 	else
-	{
-		const float bpm = [_renderer currentBpm];
-		_info.stringValue = bpm > 0.f ? [NSString stringWithFormat:@"%.0f BPM", bpm] : @"";
-	}
+		_info.stringValue = [_renderer statusText];
 }
 
 @end
@@ -762,7 +1192,7 @@ public:
 
 		NSView* parentView = (__bridge NSView*)parent;
 		const NSRect frame = NSMakeRect (0, 0, rect.getWidth (), rect.getHeight ());
-		MugenVis100MainView* view = [[MugenVis100MainView alloc] initWithFrame:frame plugin:plugin];
+		MugenVis002MainView* view = [[MugenVis002MainView alloc] initWithFrame:frame plugin:plugin];
 		[parentView addSubview:view];
 		nativeView = (void*)CFBridgingRetain (view);
 
@@ -782,7 +1212,7 @@ public:
 		EditorView::onSize (newSize);
 		if (nativeView)
 		{
-			MugenVis100MainView* view = (__bridge MugenVis100MainView*)nativeView;
+			MugenVis002MainView* view = (__bridge MugenVis002MainView*)nativeView;
 			[view setFrame:NSMakeRect (0, 0, newSize->getWidth (), newSize->getHeight ())];
 		}
 		return Steinberg::kResultTrue;
@@ -806,14 +1236,14 @@ private:
 	{
 		if (!nativeView)
 			return;
-		MugenVis100MainView* view = (MugenVis100MainView*)CFBridgingRelease (nativeView);
+		MugenVis002MainView* view = (MugenVis002MainView*)CFBridgingRelease (nativeView);
 		nativeView = nullptr;
 		[view detach];
 		[view removeFromSuperview];
 	}
 
 	MugenVisualizer* plugin;
-	void* nativeView = nullptr; // MugenVis100MainView retido manualmente
+	void* nativeView = nullptr; // MugenVis002MainView retido manualmente
 };
 
 //------------------------------------------------------------------------------

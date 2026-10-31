@@ -8,11 +8,13 @@
 #include "base/source/fstreamer.h"
 #include "pluginterfaces/base/ibstream.h"
 #include "pluginterfaces/vst/ivstparameterchanges.h"
+#include "pluginterfaces/vst/ivstprocesscontext.h"
 #include "public.sdk/source/vst/utility/stringconvert.h"
 #include "public.sdk/source/vst/vstparameters.h"
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <string>
 
@@ -24,12 +26,12 @@ namespace Mugen {
 namespace {
 
 constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
-constexpr int32 kStateVersion = 1;
+// Versão 2 (0.0.2): mais cenas na lista. Projetos da versão 1 são convertidos.
+constexpr int32 kStateVersion = 2;
 
 double nowSeconds ()
 {
-	using namespace std::chrono;
-	return duration<double> (steady_clock::now ().time_since_epoch ()).count ();
+	return MugenVisualizer::clockSeconds ();
 }
 
 //------------------------------------------------------------------------------
@@ -113,6 +115,13 @@ tresult PLUGIN_API MugenVisualizer::initialize (FUnknown* context)
 
 	for (int i = 0; i < static_cast<int> (kNumParams); ++i)
 		parameters.addParameter (new MugenParameter (paramSpec (static_cast<ParamId> (i))));
+
+	// Pedir à DAW o tempo, o compasso e se está a tocar
+	processContextRequirements.needTempo ()
+	    .needTimeSignature ()
+	    .needProjectTimeMusic ()
+	    .needBarPositionMusic ()
+	    .needTransportState ();
 
 	return kResultOk;
 }
@@ -219,7 +228,9 @@ tresult PLUGIN_API MugenVisualizer::process (ProcessData& data)
 	if (data.numSamples <= 0 || data.numInputs == 0 || data.numOutputs == 0)
 		return kResultOk;
 
-	lastProcessTime.store (nowSeconds (), std::memory_order_relaxed);
+	const double blockTime = nowSeconds ();
+	lastProcessTime.store (blockTime, std::memory_order_relaxed);
+	readTransport (data.processContext, blockTime);
 
 	AudioBusBuffers& inBus = data.inputs[0];
 	AudioBusBuffers& outBus = data.outputs[0];
@@ -320,6 +331,9 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 		if (id >= 0 && id < static_cast<int32> (kNumParams))
 		{
 			value = std::clamp (value, 0.0, 1.0);
+			// 0.0.1 tinha 5 cenas: manter a mesma cena com a lista nova de 7
+			if (version < 2 && id == kParamScene)
+				value = indexToNorm (normToIndex (value, kNumScenesV001), kNumScenes);
 			audioParams[id].store (value);
 			SingleComponentEffect::setParamNormalized (static_cast<ParamID> (id), value);
 		}
@@ -365,8 +379,51 @@ IPlugView* PLUGIN_API MugenVisualizer::createView (FIDString name)
 //------------------------------------------------------------------------------
 bool MugenVisualizer::fetchVisualFrame (VisualFrame& out)
 {
+	// Várias vistas (editor + Palco) podem pedir dados: a mais recente fica
+	// guardada aqui e todas recebem a mesma cópia.
 	std::lock_guard<std::mutex> lock (uiFetchMutex);
-	return analyzer.fetchLatest (out);
+	const bool fresh = analyzer.fetchLatest (uiFrameCache);
+	out = uiFrameCache;
+	return fresh;
+}
+
+//------------------------------------------------------------------------------
+double MugenVisualizer::clockSeconds ()
+{
+	using namespace std::chrono;
+	return duration<double> (steady_clock::now ().time_since_epoch ()).count ();
+}
+
+//------------------------------------------------------------------------------
+void MugenVisualizer::readTransport (const ProcessContext* ctx, double blockTime)
+{
+	AudioAnalyzer::Transport t;
+	t.wallTime = blockTime;
+	if (ctx)
+	{
+		const uint32 st = ctx->state;
+		const bool haveTempo = (st & ProcessContext::kTempoValid) != 0 && ctx->tempo > 1.0;
+		const bool havePos = (st & ProcessContext::kProjectTimeMusicValid) != 0;
+		if (haveTempo && havePos)
+		{
+			t.valid = true;
+			t.playing = (st & ProcessContext::kPlaying) != 0;
+			t.tempo = ctx->tempo;
+			t.quarters = ctx->projectTimeMusic;
+
+			double barLen = 4.0;
+			if ((st & ProcessContext::kTimeSigValid) != 0 && ctx->timeSigNumerator > 0 &&
+			    ctx->timeSigDenominator > 0)
+				barLen = 4.0 * ctx->timeSigNumerator / static_cast<double> (ctx->timeSigDenominator);
+			t.barLength = barLen;
+
+			if ((st & ProcessContext::kBarPositionValid) != 0)
+				t.barStart = ctx->barPositionMusic;
+			else
+				t.barStart = std::floor (t.quarters / barLen) * barLen;
+		}
+	}
+	analyzer.setTransport (t);
 }
 
 double MugenVisualizer::uiParam (ParamId id) const

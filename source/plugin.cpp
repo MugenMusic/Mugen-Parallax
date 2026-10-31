@@ -32,8 +32,9 @@ constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
 //   4 = 0.0.4 (memórias A–H)   5 = 0.0.5 (10 cenas, Notas MIDI)
 //   6 = 0.0.6 (15 cenas, imagem guardada no projeto)   7 = 0.0.7 (17 cenas)
 //   8 = 0.0.8 (18 cenas, 8 modos de imagem)
+//   9 = 0.0.9 (13 cenas: saíram Grelha, Onda, Raiz, Tinta, Flor da Vida)
 // Projetos antigos são convertidos ao abrir.
-constexpr int32 kStateVersion = 8;
+constexpr int32 kStateVersion = 9;
 constexpr int32 kImageMagic = 0x4D474931; // 'MGI1'
 constexpr int32 kColorsMagic = 0x4D474331;   // 'MGC1'
 constexpr int32 kMemoriesMagic = 0x4D474D31; // 'MGM1'
@@ -385,20 +386,11 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 		{
 			value = std::clamp (value, 0.0, 1.0);
 			// 0.0.1 tinha 5 cenas: manter a mesma cena com a lista nova de 7
-			if (version < 2 && id == kParamScene)
-				value = indexToNorm (normToIndex (value, kNumScenesV001), kNumScenes);
-			// da 0.0.2 à 0.0.4 havia 7 cenas: manter a mesma com a lista nova de 10
-			else if (version < 5 && id == kParamScene)
-				value = indexToNorm (normToIndex (value, kNumScenesV004), kNumScenes);
-			// na 0.0.5 havia 10 cenas: manter a mesma com a lista nova de 15
-			else if (version < 6 && id == kParamScene)
-				value = indexToNorm (normToIndex (value, kNumScenesV005), kNumScenes);
-			// na 0.0.6 havia 15 cenas: manter a mesma com a lista nova de 17
-			else if (version < 7 && id == kParamScene)
-				value = indexToNorm (normToIndex (value, kNumScenesV006), kNumScenes);
-			// na 0.0.7 havia 17 cenas e 5 modos de imagem
-			else if (version < 8 && id == kParamScene)
-				value = indexToNorm (normToIndex (value, kNumScenesV007), kNumScenes);
+			// cenas: projetos até à 0.0.8 usavam a lista antiga (que só crescia);
+			// passar para a lista atual de 13 (as cenas que saíram vão para a
+			// mais parecida)
+			if (version < 9 && id == kParamScene)
+				value = indexToNorm (legacySceneToCurrent (normToIndex (value, legacySceneCount (version))), kNumScenes);
 			if (version < 8 && id == kParamImageMode)
 				value = indexToNorm (normToIndex (value, kNumImageModesV007), kNumImageModes);
 			// até à 0.0.2 havia 4 paletas: manter a mesma com a lista nova de 5
@@ -904,11 +896,10 @@ void MugenVisualizer::uiPollAutomation ()
 
 //==============================================================================
 //  NOTAS MIDI
-//    Cenas:     Dó=Túnel  Dó#=Nébula  Ré=Grelha  Ré#=Órbita  Mi=Onda  Fá=Maré
-//               Fá#=Vitral  Sol=Raiz  Sol#=Pólen  Lá=Tinta
+//    Cenas:     Dó=Túnel  Dó#=Nébula  Ré=Órbita  Ré#=Maré  Mi=Vitral  Fá=Pólen
+//               Fá#=Sólidos  Sol=Yantra  Sol#=Áurea  Lá=Imagem
 //               Lá#=cena anterior  Si=cena seguinte   (em qualquer oitava)
-//               Oitava alta (MIDI 84+): Dó=Flor da Vida Dó#=Sólidos Ré=Yantra
-//               Ré#=Áurea Mi=Imagem Fá=Metatron Fá#=Toro Sol=Templo
+//               Oitava alta (MIDI 84+): Dó=Metatron Dó#=Toro Ré=Templo
 //    Memórias:  Dó..Sol (8 notas: Dó Dó# Ré Ré# Mi Fá Fá# Sol) = A..H
 //    Em todos os modos (menos Off) cada nota dá um pulso com a sua velocity.
 //==============================================================================
@@ -936,7 +927,8 @@ void MugenVisualizer::handleMidiEvents (IEventList* events)
 		if (mode == kMidiScenes)
 		{
 			int cmd = -1;
-			// oitava alta (MIDI 84+, "Dó5" no Ableton): Dó..Mi = cenas 11..15
+			// oitava alta (MIDI 84+, "Dó5" no Ableton): Dó, Dó#, Ré = cenas 10..12
+			// (Metatron, Toro, Templo)
 			if (e.noteOn.pitch >= 84 && pc < kNumScenes - 10)
 				cmd = 10 + pc;
 			else if (pc < 10)

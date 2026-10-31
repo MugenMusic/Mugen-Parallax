@@ -15,7 +15,9 @@ namespace Mugen {
 namespace {
 
 const char* const kHeader = "MugenVisualizer-Preset";
-constexpr int kFormatVersion = 1;
+// 1 = até à 0.0.8 (lista antiga de 18 cenas)
+// 2 = 0.0.9 (13 cenas) — ficheiros na versão 1 são convertidos ao abrir
+constexpr int kFormatVersion = 2;
 
 std::string trim (const std::string& s)
 {
@@ -45,8 +47,8 @@ bool parseHexColor (const std::string& v, uint32_t& out)
 
 //------------------------------------------------------------------------------
 // Presets de fábrica. Os valores das listas são o número da opção:
-//   scene:    0 Túnel 1 Nébula 2 Grelha 3 Órbita 4 Onda 5 Maré 6 Vitral 7 Raiz 8 Pólen 9 Tinta
-//             10 Flor da Vida 11 Sólidos 12 Yantra 13 Áurea 14 Imagem 15 Metatron 16 Toro 17 Templo
+//   scene:    0 Túnel 1 Nébula 2 Órbita 3 Maré 4 Vitral 5 Pólen 6 Sólidos 7 Yantra
+//             8 Áurea 9 Imagem 10 Metatron 11 Toro 12 Templo
 //   linestyle: 0 Clássico 1 Néon 2 Giz 3 Ouro 4 Tinta     tilt: 0..1 (inclinação 3D)
 //   palette:  0 Espectro 1 Mono 2 Neon 3 Térmico 4 Personalizada
 //   symmetry: 0 Off 1 "2" 2 "3" 3 "4" 4 "5" 5 "6" 6 "8" 7 "12"
@@ -67,70 +69,50 @@ const FactoryEntry kFactory[] = {
 	  "scene=1\npalette=1\nsymmetry=0\nsmoothing=0.80\nfeedback=0.90\nzoom=0.55\nrotation=0.53\n"
 	  "warp=0.60\nglitch=0.00\nbeat=0.40\nhue=0.62\nbrightness=0.62\nlens=2\nlensamount=0.50\ngrain=0.30\n" },
 	{ "Vitral Sagrado",
-	  "scene=6\npalette=0\nsymmetry=6\nsmoothing=0.45\nfeedback=0.45\nzoom=0.56\nrotation=0.52\n"
+	  "scene=4\npalette=0\nsymmetry=6\nsmoothing=0.45\nfeedback=0.45\nzoom=0.56\nrotation=0.52\n"
 	  "warp=0.15\nglitch=0.00\nbeat=0.60\nhue=0.10\nbrightness=0.62\nlens=4\nlensamount=0.50\ngrain=0.10\n" },
 	{ "Maré de Néon",
-	  "scene=5\npalette=2\nsymmetry=0\nsmoothing=0.55\nfeedback=0.40\nzoom=0.50\nrotation=0.50\n"
+	  "scene=3\npalette=2\nsymmetry=0\nsmoothing=0.55\nfeedback=0.40\nzoom=0.50\nrotation=0.50\n"
 	  "warp=0.10\nglitch=0.05\nbeat=0.75\nhue=0.80\nbrightness=0.65\nlens=3\nlensamount=0.35\ngrain=0.00\n" },
 	{ "Órbita Glitch",
-	  "scene=3\npalette=2\nsymmetry=3\nsmoothing=0.25\nfeedback=0.65\nzoom=0.66\nrotation=0.62\n"
+	  "scene=2\npalette=2\nsymmetry=3\nsmoothing=0.25\nfeedback=0.65\nzoom=0.66\nrotation=0.62\n"
 	  "warp=0.25\nglitch=0.70\nbeat=0.90\nhue=0.00\nbrightness=0.60\nlens=0\nlensamount=0.50\ngrain=0.15\n" },
-	{ "Osciloscópio Verde",
-	  "scene=4\npalette=1\nsymmetry=0\nsmoothing=0.30\nfeedback=0.85\nzoom=0.60\nrotation=0.50\n"
-	  "warp=0.10\nglitch=0.10\nbeat=0.55\nhue=0.33\nbrightness=0.60\nlens=1\nlensamount=0.40\ngrain=0.50\n" },
-	{ "Grelha no Lago",
-	  "scene=2\npalette=0\nsymmetry=1\nsmoothing=0.45\nfeedback=0.60\nzoom=0.58\nrotation=0.47\n"
-	  "warp=0.50\nglitch=0.10\nbeat=0.60\nhue=0.55\nbrightness=0.60\nlens=5\nlensamount=0.60\ngrain=0.05\n" },
 	{ "Jardim Mugen",
 	  "scene=1\npalette=4\nsymmetry=4\nsmoothing=0.60\nfeedback=0.78\nzoom=0.60\nrotation=0.55\n"
 	  "warp=0.45\nglitch=0.00\nbeat=0.55\nhue=0.00\nbrightness=0.60\nlens=2\nlensamount=0.40\ngrain=0.20\n"
 	  "color1=#1E3B1A\ncolor2=#6FAF3B\ncolor3=#F2C14E\ncolor4=#F7EDD8\n" },
-	{ "Raiz Profunda",
-	  "scene=7\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.80\nzoom=0.53\nrotation=0.51\n"
-	  "warp=0.25\nglitch=0.00\nbeat=0.70\nhue=0.00\nbrightness=0.62\nlens=1\nlensamount=0.45\ngrain=0.35\n"
-	  "color1=#2A1708\ncolor2=#8C4A1E\ncolor3=#D9A441\ncolor4=#B8E07A\n" },
 	{ "Pólen Dourado",
-	  "scene=8\npalette=3\nsymmetry=0\nsmoothing=0.55\nfeedback=0.86\nzoom=0.54\nrotation=0.52\n"
+	  "scene=5\npalette=3\nsymmetry=0\nsmoothing=0.55\nfeedback=0.86\nzoom=0.54\nrotation=0.52\n"
 	  "warp=0.40\nglitch=0.00\nbeat=0.60\nhue=0.05\nbrightness=0.60\nlens=3\nlensamount=0.40\ngrain=0.15\n" },
-	{ "Caderno de Tinta",
-	  "scene=9\npalette=1\nsymmetry=0\nsmoothing=0.40\nfeedback=0.96\nzoom=0.50\nrotation=0.50\n"
-	  "warp=0.20\nglitch=0.00\nbeat=0.65\nhue=0.58\nbrightness=0.62\nlens=1\nlensamount=0.35\ngrain=0.40\n" },
-	{ "Flor de Luz",
-	  "scene=10\npalette=4\nsymmetry=0\nsmoothing=0.45\nfeedback=0.62\nzoom=0.53\nrotation=0.51\n"
-	  "warp=0.05\nglitch=0.00\nbeat=0.70\nhue=0.00\nbrightness=0.62\nlens=1\nlensamount=0.30\ngrain=0.20\n"
-	  "color1=#1A1033\ncolor2=#7A4FD8\ncolor3=#F2B544\ncolor4=#FFF4D6\n" },
 	{ "Sólidos em Órbita",
-	  "scene=11\npalette=2\nsymmetry=0\nsmoothing=0.40\nfeedback=0.72\nzoom=0.55\nrotation=0.50\n"
+	  "scene=6\npalette=2\nsymmetry=0\nsmoothing=0.40\nfeedback=0.72\nzoom=0.55\nrotation=0.50\n"
 	  "warp=0.10\nglitch=0.10\nbeat=0.75\nhue=0.55\nbrightness=0.62\nlens=4\nlensamount=0.35\ngrain=0.05\n" },
 	{ "Yantra Dourado",
-	  "scene=12\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.50\nzoom=0.51\nrotation=0.50\n"
+	  "scene=7\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.50\nzoom=0.51\nrotation=0.50\n"
 	  "warp=0.05\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.62\nlens=2\nlensamount=0.35\ngrain=0.25\n"
 	  "color1=#2B0505\ncolor2=#B3261E\ncolor3=#F2A93B\ncolor4=#FFE9A8\n" },
 	{ "Girassol Áureo",
-	  "scene=13\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.55\nzoom=0.52\nrotation=0.52\n"
+	  "scene=8\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.55\nzoom=0.52\nrotation=0.52\n"
 	  "warp=0.10\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.60\nlens=3\nlensamount=0.30\ngrain=0.15\n"
 	  "color1=#2E1B05\ncolor2=#7A5A12\ncolor3=#F5C518\ncolor4=#8DBE4A\n" },
 	{ "Metatron Vivo",
-	  "scene=15\npalette=2\nsymmetry=0\nsmoothing=0.45\nfeedback=0.60\nzoom=0.52\nrotation=0.50\n"
+	  "scene=10\npalette=2\nsymmetry=0\nsmoothing=0.45\nfeedback=0.60\nzoom=0.52\nrotation=0.50\n"
 	  "warp=0.05\nglitch=0.05\nbeat=0.70\nhue=0.60\nbrightness=0.62\nlens=1\nlensamount=0.30\ngrain=0.15\n" },
 	{ "Toro de Luz",
-	  "scene=16\npalette=0\nsymmetry=0\nsmoothing=0.50\nfeedback=0.80\nzoom=0.55\nrotation=0.52\n"
+	  "scene=11\npalette=0\nsymmetry=0\nsmoothing=0.50\nfeedback=0.80\nzoom=0.55\nrotation=0.52\n"
 	  "warp=0.15\nglitch=0.00\nbeat=0.70\nhue=0.15\nbrightness=0.60\nlens=3\nlensamount=0.30\ngrain=0.10\n" },
 	{ "Templo Infinito",
-	  "scene=17\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.45\nzoom=0.55\nrotation=0.52\n"
+	  "scene=12\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.45\nzoom=0.55\nrotation=0.52\n"
 	  "warp=0.05\nglitch=0.00\nbeat=0.70\nhue=0.00\nbrightness=0.62\nlens=1\nlensamount=0.30\ngrain=0.15\n"
 	  "color1=#05060F\ncolor2=#2E3A8C\ncolor3=#E6A23C\ncolor4=#FFF3D9\n" },
 	{ "Medalha de Ouro",
-	  "scene=15\npalette=4\nsymmetry=0\nsmoothing=0.45\nfeedback=0.55\nzoom=0.52\nrotation=0.50\n"
+	  "scene=10\npalette=4\nsymmetry=0\nsmoothing=0.45\nfeedback=0.55\nzoom=0.52\nrotation=0.50\n"
 	  "warp=0.00\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.62\nlens=1\nlensamount=0.25\ngrain=0.20\n"
 	  "linestyle=3\ntilt=0.35\ncolor1=#120A02\ncolor2=#6B4510\ncolor3=#E3B04B\ncolor4=#FFF0C2\n" },
 	{ "Quadro de Giz",
-	  "scene=10\npalette=1\nsymmetry=0\nsmoothing=0.45\nfeedback=0.70\nzoom=0.51\nrotation=0.50\n"
+	  "scene=8\npalette=1\nsymmetry=0\nsmoothing=0.45\nfeedback=0.70\nzoom=0.51\nrotation=0.50\n"
 	  "warp=0.00\nglitch=0.00\nbeat=0.60\nhue=0.55\nbrightness=0.60\nlens=0\nlensamount=0.30\ngrain=0.30\n"
 	  "linestyle=2\ntilt=0.0\n" },
-	{ "Mandala de Raízes",
-	  "scene=7\npalette=0\nsymmetry=6\nsmoothing=0.45\nfeedback=0.70\nzoom=0.58\nrotation=0.54\n"
-	  "warp=0.15\nglitch=0.05\nbeat=0.75\nhue=0.30\nbrightness=0.60\nlens=4\nlensamount=0.40\ngrain=0.10\n" },
 };
 
 constexpr int kNumFactory = static_cast<int> (sizeof (kFactory) / sizeof (kFactory[0]));
@@ -188,6 +170,7 @@ bool parseLook (const std::string& text, Look& out)
 	std::string line;
 	bool headerOk = false;
 	bool first = true;
+	int formatVersion = 1;
 
 	while (std::getline (in, line))
 	{
@@ -198,6 +181,9 @@ bool parseLook (const std::string& text, Look& out)
 			if (line.compare (0, std::strlen (kHeader), kHeader) == 0)
 			{
 				headerOk = true;
+				const int v = std::atoi (line.c_str () + std::strlen (kHeader));
+				if (v > 0)
+					formatVersion = v;
 				continue;
 			}
 		}
@@ -242,7 +228,13 @@ bool parseLook (const std::string& text, Look& out)
 			if (end == val.c_str () || !std::isfinite (v))
 				break;
 			if (spec.kind == ParamKind::List)
-				look.values[i] = indexToNorm (static_cast<int> (std::lround (v)), spec.numItems);
+			{
+				int index = static_cast<int> (std::lround (v));
+				// ficheiros da 0.0.8 ou anteriores: número da cena na lista antiga
+				if (id == kParamScene && formatVersion < 2)
+					index = legacySceneToCurrent (index);
+				look.values[i] = indexToNorm (index, spec.numItems);
+			}
 			else if (spec.kind == ParamKind::Toggle)
 				look.values[i] = v >= 0.5 ? 1.0 : 0.0;
 			else
@@ -273,7 +265,7 @@ bool factoryLook (int index, Look& out)
 {
 	if (index < 0 || index >= kNumFactory)
 		return false;
-	std::string text = std::string (kHeader) + " 1\nname=" + kFactory[index].name + "\n" + kFactory[index].text;
+	std::string text = std::string (kHeader) + " " + std::to_string (kFormatVersion) + "\nname=" + kFactory[index].name + "\n" + kFactory[index].text;
 	return parseLook (text, out);
 }
 

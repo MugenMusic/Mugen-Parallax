@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.8** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.9** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -14,7 +14,7 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 
 | Medida | Para que serve nos visuais |
 |---|---|
-| Espetro em 64 bandas (30 Hz – 18 kHz) | formas, raios, barras, grelha |
+| Espetro em 64 bandas (30 Hz – 18 kHz) | formas, raios, barras, vitral |
 | Graves / médios / agudos | zoom, distorção, faíscas |
 | Volume (RMS) e pico | tamanho e espessura |
 | Brilho do som (centro espetral) | deriva de cor |
@@ -23,40 +23,56 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 | Tempo e compasso da DAW | pulsos na grelha, rotação presa ao compasso, cena automática |
 | BPM estimado | mostrado no canto |
 | Largura estéreo | rotação extra |
-| Forma de onda estabilizada | cena *Onda* |
 
 ## Cenas
 
-1. **Túnel** — contorno espetral circular que o feedback transforma em túnel infinito
-2. **Nébula** — nuvens de ruído fractal que respiram com o volume
-3. **Grelha** — matriz de pontos instanciados, cada célula reage a uma banda
-4. **Órbita** — anel de barras espetrais com partículas em órbita
-5. **Onda** — osciloscópio com rastos
-6. **Maré** — superfície de água vista de cima; cada beat é uma pedra que lança ondas
-7. **Vitral** — vidro colorido em células; cada célula acende com a sua frequência
-8. **Raiz** — raízes que crescem do centro; cada raiz ouve uma zona do espetro, os graves engrossam-nas, os beats mandam "seiva" de luz para as pontas e cada acento faz nascer um sistema novo
-9. **Pólen** — milhares de grãos levados pelo vento; os médios juntam-nos em nuvens, os agudos fazem-nos cintilar, os beats sopram-nos para fora
-10. **Tinta** — um pincel invisível pinta ao ritmo; os graves alargam o traço e os beats salpicam tinta. Com Feedback alto a tinta fica no "papel"
+São **13**. Carrega em **Tab** (ou clica no nome da cena, no canto inferior esquerdo dos visuais) para abrir a **galeria de cenas**.
+
+- **1 · Túnel** — contorno espetral circular que o feedback transforma em túnel infinito
+- **2 · Nébula** — nuvens de ruído fractal que respiram com o volume
+- **3 · Órbita** — anel de barras espetrais com partículas em órbita
+- **4 · Maré** — superfície de água vista de cima; cada beat é uma pedra que lança ondas
+- **5 · Vitral** — vidro colorido em células; cada célula acende com a sua frequência
+- **6 · Pólen** — milhares de grãos levados pelo vento; os médios juntam-nos em nuvens, os agudos fazem-nos cintilar, os beats sopram-nos para fora
 
 **Geometria sagrada**
 
-11. **Flor da Vida** — até 61 círculos numa rede hexagonal que cresce por gerações a cada acento (7 → 19 → 37 → 61) e roda 30°. Cada arco cintila com a sua banda; mosaico de pétalas (vesicas) por dentro; Cubo de Metatron (78 linhas) que acende com o volume; hexagrama; segunda flor em contra-rotação (escala 1/φ); anel exterior com 24 contas.
-12. **Sólidos** — cinco sólidos encaixados: dodecaedro, icosaedro, cubo, estrela-tetraedro e uma estrela pequena em contra-rotação (96 arestas). Pulsos de luz correm pelas arestas em cada beat; halos, vértices que acendem com os agudos, esferas envolventes; os acentos "explodem" os sólidos.
-13. **Yantra** — 9 triângulos entrelaçados que formam o mosaico de pequenos triângulos (cores alternadas), dois anéis de pétalas com nervuras, três círculos, três quadrados com portas em T, e raios do ponto central em cada beat.
-14. **Áurea** — retângulo de ouro dividido em 12 quadrados de Fibonacci com a espiral áurea verdadeira, sementes de girassol (ângulo de ouro) e um pentagrama em contra-rotação.
-16. **Metatron** — o Cubo de Metatron em três níveis encaixados (cada um 30° rodado e 1/√3 menor). Em cada acento as 78 linhas voltam a ser traçadas uma a uma.
-17. **Toro** — círculos que passam todos pelo centro, em perspetiva e em duas camadas contrárias. Cada acento muda o número de círculos (12 a 30); os beats soltam anéis para fora.
-18. **Templo** — geometria sagrada em **3D a sério**: um fractal de dobras com simetria octaédrica, visto num túnel caleidoscópico em que se mergulha sem fim. Luz nas arestas, nevoeiro e brilho. Os graves aceleram a viagem, os beats acendem a luz, os acentos reconstroem a arquitetura. É a cena mais pesada para a GPU.
+- **7 · Sólidos** — cinco sólidos encaixados: dodecaedro, icosaedro, cubo, estrela-tetraedro e uma estrela pequena em contra-rotação (96 arestas). Pulsos de luz correm pelas arestas em cada beat; halos, vértices que acendem com os agudos, esferas envolventes; os acentos "explodem" os sólidos.
+- **8 · Yantra** — 9 triângulos entrelaçados que formam o mosaico de pequenos triângulos (cores alternadas), dois anéis de pétalas com nervuras, três círculos, três quadrados com portas em T, e raios do ponto central em cada beat.
+- **9 · Áurea** — retângulo de ouro dividido em 12 quadrados de Fibonacci com a espiral áurea verdadeira, sementes de girassol (ângulo de ouro) e um pentagrama em contra-rotação.
+- **11 · Metatron** — o Cubo de Metatron em três níveis encaixados (cada um 30° rodado e 1/√3 menor). Em cada acento as 78 linhas voltam a ser traçadas uma a uma.
+- **12 · Toro** — círculos que passam todos pelo centro, em perspetiva e em duas camadas contrárias. Cada acento muda o número de círculos (12 a 30); os beats soltam anéis para fora.
+- **13 · Templo** — geometria sagrada em **3D a sério**: um fractal de dobras com simetria octaédrica, visto num túnel caleidoscópico em que se mergulha sem fim. Luz nas arestas, nevoeiro e brilho. Os graves aceleram a viagem, os beats acendem a luz, os acentos reconstroem a arquitetura. É a cena mais pesada para a GPU.
 
-**Traço e Inclinação** (para a geometria sagrada: Flor da Vida, Yantra, Áurea, Metatron, Toro)
+**Traço e Inclinação** (para a geometria sagrada: Yantra, Áurea, Metatron, Toro)
 
 - **Traço**: Clássico (linha fina), **Néon** (núcleo + brilho largo, por defeito), **Giz** (grão de pó), **Ouro** (metal dourado com halo) e **Tinta** (traço cheio e firme).
 - **Inclinação**: põe o desenho num plano inclinado, visto em perspetiva 3D, com uma oscilação lenta.
-- Por trás de todas aparece uma rede ténue de flor da vida que dá profundidade ao fundo.
+- Por trás de todas aparecem anéis concêntricos e raios muito ténues que dão profundidade ao fundo.
 
 **Imagem**
 
-15. **Imagem** — a tua imagem, com 8 tratamentos (controlo **Imagem**): Respirar, Mosaico (hexágonos), Relevo (luz a passar), Pontilhismo (pontos que rodam a cada beat), Líquido, **Droste** (a imagem dentro de si mesma, em espiral para dentro), **Estilhaços** (parte-se em vidro e os kicks afastam os cacos) e **Caleidoscópio** (espelhos com a imagem a deslizar por dentro). **Os controlos mexem na imagem**: Zoom (afastar mostra-a em espelho, tipo caleidoscópio), Rotação (faz rodar), Distorção (ondula), Matiz (roda as cores), **Tingir** (pinta-a com a Paleta), Reação ao beat, Feedback (rastos quando se mexe), além de Simetria, Glitch, Lentes, Grão e Brilho. Com o Brilho por defeito e Tingir a 0, as cores ficam iguais às do ficheiro.
+- **10 · Imagem** — a tua imagem, com 8 tratamentos (controlo **Imagem**): Respirar, Mosaico (hexágonos), Relevo (luz a passar), Pontilhismo (pontos que rodam a cada beat), Líquido, **Droste** (a imagem dentro de si mesma, em espiral para dentro), **Estilhaços** (parte-se em vidro e os kicks afastam os cacos) e **Caleidoscópio** (espelhos com a imagem a deslizar por dentro). **Os controlos mexem na imagem**: Zoom (afastar mostra-a em espelho, tipo caleidoscópio), Rotação (faz rodar), Distorção (ondula), Matiz (roda as cores), **Tingir** (pinta-a com a Paleta), Reação ao beat, Feedback (rastos quando se mexe), além de Simetria, Glitch, Lentes, Grão e Brilho. Com o Brilho por defeito e Tingir a 0, as cores ficam iguais às do ficheiro.
+
+### Galeria de cenas (Tab)
+
+- **Tab** (ou clique no nome da cena no canto inferior esquerdo dos visuais) abre a galeria: um cartão escuro por cima do plugin com as 13 cenas em quadrados, **cada uma a mexer ao vivo com o teu som e o teu look** (paleta, simetria, feedback, lente…).
+- A cena atual tem a moldura **dourada**. **Clica** numa cena para mudar para ela (com a Transição escolhida) — a galeria fecha-se.
+- **🎲 Cena aleatória** escolhe outra cena qualquer (nunca a mesma; a Imagem só se houver imagem). **Fechar**, **Tab**, **Esc** ou um clique fora do cartão fecham a galeria.
+- Enquanto a galeria está aberta os visuais principais baixam para 30 fps para poupar a GPU. As pré-visualizações correm a 15 fps e em resolução reduzida.
+- **Faixa da cena** (canto inferior esquerdo, sempre visível): **‹ 3 · Órbita ›** — as setas mudam para a cena anterior/seguinte, o nome abre a galeria.
+
+**Teclas** (clica primeiro nos visuais para eles receberem as teclas; na DAW algumas teclas podem estar reservadas):
+
+| Tecla | Faz |
+|---|---|
+| Tab / ⇧Tab | abre/fecha a galeria |
+| ← / → | cena anterior / seguinte (salta a Imagem se não houver imagem) |
+| D | 🎲 aleatório (tudo) |
+| ⇧D | 🎲 só a imagem |
+| Esc / Enter | fecha a galeria |
+
+No **Palco** funcionam também ← → e D (F continua a ser ecrã inteiro).
 
 ### 🎲 Aleatório
 
@@ -87,7 +103,7 @@ O plugin tem uma entrada MIDI. O controlo **Notas MIDI** escolhe o que as notas 
 | Modo | O que fazem as notas (em qualquer oitava) |
 |---|---|
 | Off | nada |
-| Cenas | Dó=Túnel · Dó#=Nébula · Ré=Grelha · Ré#=Órbita · Mi=Onda · Fá=Maré · Fá#=Vitral · Sol=Raiz · Sol#=Pólen · Lá=Tinta · **Lá#=cena anterior** · **Si=cena seguinte**. Na oitava alta (MIDI 84 e acima = **Dó5** no Ableton): Dó=Flor da Vida · Dó#=Sólidos · Ré=Yantra · Ré#=Áurea · Mi=Imagem · Fá=Metatron · Fá#=Toro · Sol=Templo |
+| Cenas | Dó=Túnel · Dó#=Nébula · Ré=Órbita · Ré#=Maré · Mi=Vitral · Fá=Pólen · Fá#=Sólidos · Sol=Yantra · Sol#=Áurea · Lá=Imagem · **Lá#=cena anterior** · **Si=cena seguinte**. Na oitava alta (MIDI 84 e acima = **Dó5** no Ableton): Dó=Metatron · Dó#=Toro · Ré=Templo (as outras notas dessa oitava funcionam como nas outras oitavas) |
 | Memórias | Dó, Dó#, Ré, Ré#, Mi, Fá, Fá#, Sol = memórias A…H (memórias vazias são ignoradas) |
 | Só pulsos | as notas só dão pulsos |
 
@@ -95,7 +111,7 @@ Em todos os modos (menos Off) cada nota dá também um **pulso** com a força da
 
 **Ableton:** cria uma pista MIDI; em "MIDI To" escolhe a pista onde está o Mugen Visualizer e, por baixo, "Mugen Visualizer". **Bitwig:** numa pista de instrumento/nota, envia as notas para a pista do plugin (Note Receiver) ou põe o plugin depois de um clip de notas.
 
-Em cada **acento forte** a cena muda de estrutura: o Túnel muda o número de pétalas e lança uma onda de choque, a Nébula salta para outra zona, a Grelha muda de densidade, a Órbita muda o número de barras, a Onda ganha cópias e o Vitral corta o vidro de outra forma.
+Em cada **acento forte** a cena muda de estrutura: o Túnel muda o número de pétalas e lança uma onda de choque, a Nébula salta para outra zona, a Órbita muda o número de barras e o Vitral corta o vidro de outra forma.
 
 ## Controlos
 
@@ -147,9 +163,10 @@ Todos os controlos são automatizáveis na DAW. **Duplo-clique** ou **Alt + cliq
   - Letras brancas = memória com look; cinzentas = vazia; botão aceso = memória atual.
 - **Transição** (controlo no painel): Corte, 1 tempo, 2 tempos, 1, 2, 4 ou 8 compassos. Segue o tempo da DAW (ou o BPM estimado, ou 120). Durante a transição as **cenas e paletas fundem-se** e as lentes trocam suavemente; o canto mostra "Transição → …  %".
 - **Automação**: na DAW aparece o parâmetro **Memória** (Manual, A…H). Desenha-o no arranjo para mudar de look nas secções da música. "Manual" não muda nada.
-- **Biblioteca** (menu): 21 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
+- **Biblioteca** (menu): 15 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
   `~/Library/Application Support/Mugen/Mugen Visualizer/Presets/` (formato `.mvpreset`, texto simples — podes copiá-los para outro Mac). "Abrir pasta dos presets" abre-a no Finder.
-- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Osciloscópio Verde, Grelha no Lago, Jardim Mugen, Raiz Profunda, Pólen Dourado, Caderno de Tinta, Flor de Luz, Sólidos em Órbita, Yantra Dourado, Girassol Áureo, Metatron Vivo, Toro de Luz, Templo Infinito, Medalha de Ouro, Quadro de Giz, Mandala de Raízes.
+- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Jardim Mugen, Pólen Dourado, Sólidos em Órbita, Yantra Dourado, Girassol Áureo, Metatron Vivo, Toro de Luz, Templo Infinito, Medalha de Ouro, Quadro de Giz.
+- Presets e memórias guardados com versões antigas continuam a abrir; se usavam uma cena que saiu, passam para a mais parecida (ver Histórico).
 
 > Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena, Modo seguro, Notas MIDI e Aleatório (gatilho).
 
@@ -207,6 +224,7 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.9** — **galeria de cenas** (Tab) com pré-visualizações ao vivo de todas as cenas, faixa "‹ cena ›" por cima dos visuais e teclas (← → D ⇧D Tab Esc), também no Palco; saíram as cenas **Grelha, Onda, Raiz, Tinta e Flor da Vida** (ficam 13); os shaders passam a ser compilados uma só vez e partilhados por todas as vistas. **O pincel continua**: desenhar com o rato/caneta funciona em todas as cenas. Projetos, memórias e presets antigos abrem na mesma: Grelha → Vitral, Onda → Maré, Raiz → Pólen, Tinta → Nébula, Flor da Vida → Metatron. Presets Mugen dessas cenas saíram (ficam 15); Quadro de Giz passou para a Áurea.
 - **0.0.8** — cena 3D Templo (raymarching); Traço (Clássico, Néon, Giz, Ouro, Tinta) e Inclinação 3D para a geometria sagrada, com rede de fundo; 3 tratamentos de imagem novos (Droste, Estilhaços, Caleidoscópio); botão 🎲 Imagem (aleatório só da imagem); 3 presets Mugen novos. Projetos da 0.0.7 abrem com a mesma cena e o mesmo tratamento de imagem.
 - **0.0.7** — a imagem passa a obedecer aos controlos (Zoom, Rotação, Distorção, Matiz e o novo Tingir); geometria sagrada muito mais complexa (Flor da Vida, Sólidos, Yantra, Áurea); cenas Metatron e Toro; botão 🎲 Aleatório sem repetições, com modos e Desfazer; parâmetro Aleatório (gatilho) para a DAW; 2 presets Mugen novos.
 - **0.0.6** — geometria sagrada: Flor da Vida, Sólidos, Yantra, Áurea; cena Imagem com 5 tratamentos; arrastar/colar imagens até 4K guardadas no projeto, com cores tiradas para a paleta; 4 presets Mugen novos. Projetos da 0.0.5 abrem com a mesma cena.

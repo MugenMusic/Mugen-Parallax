@@ -12,9 +12,52 @@
 namespace Mugen {
 
 const char* const kSceneNames[kNumScenes] = {
-	"Túnel", "Nébula", "Grelha", "Órbita", "Onda", "Maré", "Vitral", "Raiz", "Pólen", "Tinta",
-	"Flor da Vida", "Sólidos", "Yantra", "Áurea", "Imagem", "Metatron", "Toro", "Templo"
+	"Túnel", "Nébula", "Órbita", "Maré", "Vitral", "Pólen",
+	"Sólidos", "Yantra", "Áurea", "Imagem", "Metatron", "Toro", "Templo"
 };
+
+//------------------------------------------------------------------------------
+// Lista antiga (0.0.8):  0 Túnel 1 Nébula 2 Grelha 3 Órbita 4 Onda 5 Maré
+// 6 Vitral 7 Raiz 8 Pólen 9 Tinta 10 Flor da Vida 11 Sólidos 12 Yantra
+// 13 Áurea 14 Imagem 15 Metatron 16 Toro 17 Templo
+int legacySceneCount (int stateVersion)
+{
+	if (stateVersion < 2) return 5;
+	if (stateVersion < 5) return 7;
+	if (stateVersion < 6) return 10;
+	if (stateVersion < 7) return 15;
+	if (stateVersion < 8) return 17;
+	return 18;
+}
+
+int legacySceneToCurrent (int oldIndex)
+{
+	static const int kMap[18] = {
+		0,  // Túnel
+		1,  // Nébula
+		4,  // Grelha        → Vitral (também é feita de células)
+		2,  // Órbita
+		3,  // Onda          → Maré (também é uma onda)
+		3,  // Maré
+		4,  // Vitral
+		5,  // Raiz          → Pólen (orgânica)
+		5,  // Pólen
+		1,  // Tinta         → Nébula (manchas fluidas)
+		10, // Flor da Vida  → Metatron (geometria sagrada de círculos)
+		6,  // Sólidos
+		7,  // Yantra
+		8,  // Áurea
+		9,  // Imagem
+		10, // Metatron
+		11, // Toro
+		12  // Templo
+	};
+	if (oldIndex < 0)
+		return 0;
+	if (oldIndex > 17)
+		return kNumScenes - 1;
+	return kMap[oldIndex];
+}
 
 const char* const kPaletteNames[kNumPalettes] = {
 	"Espectro", "Mono", "Neon", "Térmico", "Personalizada"

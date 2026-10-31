@@ -231,33 +231,7 @@ float3 sceneNebula (float2 p, constant float* U, int pal, float hue, constant fl
     return col;
 }
 
-// 2 — Grelha: matriz de pontos instanciados (cada célula reage a uma banda)
-float3 sceneLattice (float2 p, float aspect, constant float* U, constant float* S, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float beat = U[11] * U[20];
-    p.y += sin (p.x * 8.0 + t * 2.0) * 0.03 * U[6];
-    p.x += cos (p.y * 6.0 - t * 1.5) * 0.02 * U[7];
-
-    float N = 10.0 + fmod (U[27] * 3.0, 9.0); // acento: muda a densidade da grelha
-    float2 g = p * N;
-    float2 id = floor (g);
-    float2 f = fract (g) - 0.5;
-    float d = clamp (length (id + 0.5) / (N * 0.55 * max (aspect, 1.0)), 0.0, 1.0);
-    float s = specAt (S, d);
-    float h = hash21 (id);
-
-    float2 jitter = 0.15 * float2 (sin (t + h * 6.2831853), cos (t * 1.3 + h * 6.2831853)) * U[7];
-    float rad = 0.06 + 0.30 * s + beat * 0.12 * h;
-    float dotv = 1.0 - smoothstep (rad - 0.06, rad, length (f + jitter));
-
-    float edge = max (smoothstep (0.47, 0.5, abs (f.x)), smoothstep (0.47, 0.5, abs (f.y)));
-    float3 col = palette (C, U, d * 0.7 + h * 0.2 + t * 0.02, pal, hue) * dotv * (0.3 + s);
-    col += palette (C, U, 0.5 + t * 0.05, pal, hue) * edge * U[8] * 0.35;
-    return col;
-}
-
-// 3 — Órbita: barras espetrais em anel + partículas em órbita
+// 2 — Órbita: barras espetrais em anel + partículas em órbita
 float3 sceneOrbit (float2 p, constant float* U, constant float* S, constant float* P, int pal, float hue, constant float4* C)
 {
     float t = U[0];
@@ -297,36 +271,7 @@ float3 sceneOrbit (float2 p, constant float* U, constant float* S, constant floa
     return col;
 }
 
-// 4 — Onda: osciloscópio com rastos (o feedback desenha "fitas")
-float3 sceneWave (float2 uv, float2 p, constant float* U, constant float* W, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float x01 = clamp (uv.x, 0.0, 1.0);
-    float w = waveAt (W, x01);
-    float amp = 0.32 * (0.6 + U[5]);
-    float thick = 0.003 + 0.01 * U[4];
-
-    float y = w * amp;
-    float3 col = palette (C, U, x01 * 0.5 + t * 0.05 + U[9], pal, hue) * glowLine (p.y - y, thick) * 1.2;
-
-    float y2 = -w * amp * 0.6;
-    col += palette (C, U, x01 * 0.5 + 0.5, pal, hue) * glowLine (p.y - y2, thick * 0.7) * U[8] * 0.8;
-
-    // acento: cópias paralelas da onda (1 a 3)
-    float copies = fmod (U[27], 3.0);
-    for (int i = 1; i <= 2; ++i)
-    {
-        if (float (i) > copies)
-            break;
-        float off = 0.18 * float (i);
-        float k = 0.5 / float (i);
-        col += palette (C, U, x01 * 0.5 + 0.2 * float (i), pal, hue) *
-               (glowLine (p.y - y * k - off, thick) + glowLine (p.y - y * k + off, thick)) * 0.5;
-    }
-    return col;
-}
-
-// 5 — Maré: superfície de água vista de cima; cada beat é uma pedra
+// 3 — Maré: superfície de água vista de cima; cada beat é uma pedra
 float tideHeight (float2 p, constant float* U, constant float4* R)
 {
     float t = U[0];
@@ -368,7 +313,7 @@ float3 sceneTide (float2 p, constant float* U, constant float4* R, int pal, floa
     return col * 0.8;
 }
 
-// 6 — Vitral: vidro colorido em células; cada célula acende com a sua frequência
+// 4 — Vitral: vidro colorido em células; cada célula acende com a sua frequência
 float3 sceneGlass (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
 {
     float t = U[0];
@@ -431,60 +376,7 @@ float angleDiff (float a, float b)
     return d - 6.2831853 * floor ((d + M_PI_F) / 6.2831853);
 }
 
-// 7 — Raiz: raízes que crescem do centro; cada raiz ouve uma zona do espetro,
-//     os graves engrossam-nas, cada beat manda "seiva" de luz para as pontas
-//     e cada acento faz crescer um sistema de raízes novo.
-float3 sceneRoots (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float seed = U[27];
-    float bass = U[6];
-    float beat = U[11] * U[20];
-    float r = length (p);
-    float a = atan2 (p.y, p.x);
-    float3 col = float3 (0.0);
-    const int N = 7;
-
-    for (int i = 0; i < N; ++i)
-    {
-        float fi = float (i);
-        float base = fi / float (N) * 6.2831853 + seed * 1.7 + hash21 (float2 (fi, seed)) * 0.6;
-        float e = specAt (S, (fi + 0.5) / float (N));
-        float len = 0.12 + 0.55 * clamp (e * 1.2 + bass * 0.3, 0.0, 1.0);
-        // a raiz serpenteia: o ângulo muda com a distância ao centro
-        float ang = base + (vnoise (float2 (r * 4.0 + fi * 7.1, seed + fi)) - 0.5) * 2.4 * r
-                         + sin (r * 9.0 + fi + t * 0.2) * 0.06;
-        float d = abs (angleDiff (a, ang)) * r;
-        float w = mix (0.012, 0.002, clamp (r / len, 0.0, 1.0)) * (1.0 + bass * 0.6);
-        float fade = 1.0 - smoothstep (len * 0.8, len, r);
-        float line = exp (-(d / w) * (d / w)) * fade;
-        float pr = (1.0 - beat) * len;                       // seiva a correr para fora
-        float sap = exp (-(r - pr) * (r - pr) * 900.0) * beat;
-        col += palette (C, U, r * 1.5 + fi * 0.07 + t * 0.01, pal, hue) * line * (0.35 + e + sap * 2.5);
-
-        // 3 ramos por raiz, a abrir para os lados
-        for (int j = 0; j < 3; ++j)
-        {
-            float fj = float (j);
-            float r0 = len * (0.25 + 0.22 * fj);
-            if (r < r0)
-                continue;
-            float hj = hash21 (float2 (fi * 3.0 + fj, seed + 2.0));
-            float side = (fmod (fj + fi, 2.0) < 1.0) ? 1.0 : -1.0;
-            float off = side * (r - r0) * (1.5 + hj) / (r + 0.05);
-            float blen = r0 + len * 0.35 * (e + 0.3);
-            float d2 = abs (angleDiff (a, ang + off)) * r;
-            float w2 = w * 0.6;
-            float l2 = exp (-(d2 / w2) * (d2 / w2)) * (1.0 - smoothstep (blen * 0.8, blen, r));
-            col += palette (C, U, r * 1.5 + fi * 0.07 + 0.2, pal, hue) * l2 * (0.25 + e);
-        }
-    }
-    // semente no centro
-    col += palette (C, U, 0.1 + t * 0.02, pal, hue) * exp (-r * r * 900.0) * (0.6 + beat);
-    return col * 0.9;
-}
-
-// 8 — Pólen: milhares de grãos levados por um vento invisível; os médios
+// 5 — Pólen: milhares de grãos levados por um vento invisível; os médios
 //     juntam-nos em nuvens, os agudos fazem-nos cintilar, os beats sopram-nos.
 float3 scenePollen (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
 {
@@ -538,44 +430,6 @@ float3 scenePollen (float2 p, constant float* U, constant float* S, int pal, flo
         }
     }
     return col * 0.7;
-}
-
-// 9 — Tinta: um pincel invisível pinta traços ao ritmo; os graves alargam o
-//     traço, os beats salpicam tinta. Com Feedback alto a tinta fica no papel.
-float2 inkBrush (float tau, float seed, float aspect)
-{
-    return float2 (sin (tau * 0.37 + seed) * cos (tau * 0.13 + seed * 0.5) * 0.42 * aspect,
-                   sin (tau * 0.29 + seed * 2.0) * 0.36);
-}
-
-float3 sceneInk (float2 p, float aspect, constant float* U, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float dt = max (U[1], 0.001);
-    float seed = U[27] * 1.3;
-    float beat = U[11] * U[20];
-    float tau = t * 0.6 + U[25] * 0.8;               // anda mais depressa com graves
-    float dtau = dt * (0.6 + U[6] * 1.6);
-    float2 a = inkBrush (tau - dtau * 1.5, seed, aspect);
-    float2 b = inkBrush (tau, seed, aspect);
-    float d = segDist (p, a, b);
-    float w = (0.004 + 0.02 * U[6] + 0.01 * beat) * (0.7 + 0.6 * vnoise (p * 40.0 + t));
-    float ink = smoothstep (w, w * 0.4, d);
-    float3 col = palette (C, U, tau * 0.05 + U[9] * 0.3, pal, hue) * ink * 1.2;
-
-    // salpicos nos beats
-    if (beat > 0.35)
-    {
-        for (int k = 0; k < 6; ++k)
-        {
-            float fk = float (k);
-            float2 o = float2 (hash21 (float2 (fk, U[24])), hash21 (float2 (fk + 9.0, U[24]))) - 0.5;
-            float2 c = b + o * 0.28;
-            float rr = 0.003 + 0.012 * hash21 (float2 (fk, U[24] + 3.0));
-            col += palette (C, U, tau * 0.05 + 0.3, pal, hue) * smoothstep (rr, rr * 0.5, length (p - c)) * beat;
-        }
-    }
-    return col;
 }
 
 // Traços desenhados com o rato / caneta (em qualquer cena)
@@ -660,120 +514,7 @@ float2 tiltPlane (float2 p, float a)
 //  GEOMETRIA SAGRADA (0.0.6)
 // ===========================================================================
 
-// 10 — Flor da Vida (aprofundada na 0.0.7)
-//      * rede hexagonal de círculos (raio = distância entre centros), que
-//        cresce por gerações em cada acento: 7 → 19 → 37 → 61 círculos
-//      * cada arco de cada círculo ouve uma banda diferente (cintila)
-//      * mosaico de pétalas (vesicas) pela contagem de círculos sobrepostos
-//      * Cubo de Metatron (13 centros, 78 linhas) que se acende com o volume
-//      * hexagrama, segunda flor em contra-rotação (escala 1/φ), anel exterior
-//        com 24 contas, e o ponto central
-float3 sceneFlower (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float seed = U[27];
-    float bass = U[6];
-    float beat = U[11] * U[20];
-    float acc = U[28];
-    int G = 1 + int (fmod (seed, 4.0));
-    float R = (0.33 / (float (G) + 1.15)) * (1.0 + 0.06 * bass);
-    float rot = t * 0.02 + seed * 0.5235988;
-    float2 q = rot2 (rot) * p;
-    float w = 0.0018 + 0.0025 * U[4];
-    float3 col = float3 (0.0);
-    float waveR = (1.0 - beat) * (float (G) + 1.0) * R * 1.1;
-    float inside = 0.0;
-
-    for (int a = -4; a <= 4; ++a)
-    {
-        for (int b = -4; b <= 4; ++b)
-        {
-            int k = max (abs (a), max (abs (b), abs (-a - b)));
-            if (k > G)
-                continue;
-            float2 c = R * (float2 (1.0, 0.0) * float (a) + float2 (0.5, 0.8660254) * float (b));
-            float2 dq = q - c;
-            float dl = length (dq);
-            inside += step (dl, R);
-            float h = hash21 (float2 (float (a), float (b)) + 3.7);
-            float arcPos = fract (atan2 (dq.y, dq.x) / 6.2831853 + h);
-            float e = specAt (S, arcPos * 0.9 + 0.05);
-            float ring = lineI ((dl - R), w, U);
-            float wave = exp (-sq (length (c) - waveR) / (R * R * 0.08)) * beat;
-            col += palette (C, U, float (k) * 0.18 + h * 0.15 + t * 0.01, pal, hue) * ring * (0.25 + 1.3 * e + 1.5 * wave);
-        }
-    }
-
-    float rq = length (q);
-    float outer = (float (G) + 1.0) * R;
-    // pétalas: zonas cobertas por um número par/ímpar de círculos
-    float petal = fmod (inside, 2.0) * step (rq, outer * 0.98);
-    col += palette (C, U, 0.35 + inside * 0.07 + U[9] * 0.2, pal, hue) * petal * (0.03 + 0.06 * U[4]);
-
-    // Cubo de Metatron: 13 centros (0, 6 a 2r, 6 a 4r) e as 78 linhas entre eles
-    float rm = outer / 4.3;
-    float2 M[13];
-    M[0] = float2 (0.0);
-    for (int i = 0; i < 6; ++i)
-    {
-        float an = float (i) * 1.0471976 + 0.5235988;
-        M[1 + i] = 2.0 * rm * float2 (cos (an), sin (an));
-        M[7 + i] = 4.0 * rm * float2 (cos (an), sin (an));
-    }
-    float lines = 0.0;
-    int li = 0;
-    for (int i = 0; i < 13; ++i)
-    {
-        for (int j = i + 1; j < 13; ++j)
-        {
-            float e = specAt (S, float (li) / 78.0);
-            lines += lineI (segDist (q, M[i], M[j]), (w * 0.7), U) * (0.3 + e);
-            ++li;
-        }
-    }
-    col += palette (C, U, 0.62, pal, hue) * lines * (0.06 + 0.3 * U[4] + 0.7 * acc);
-
-    // hexagrama (dois triângulos em sentidos opostos)
-    for (int tri = 0; tri < 2; ++tri)
-    {
-        float ta = (tri == 0 ? 1.0 : -1.0) * t * 0.05 + float (tri) * 3.14159265;
-        float hr = outer * 0.93;
-        float2 v0 = hr * float2 (cos (ta + 1.5707963), sin (ta + 1.5707963));
-        float2 v1 = hr * float2 (cos (ta + 3.6651914), sin (ta + 3.6651914));
-        float2 v2 = hr * float2 (cos (ta + 5.7595865), sin (ta + 5.7595865));
-        float d = min (segDist (q, v0, v1), min (segDist (q, v1, v2), segDist (q, v2, v0)));
-        col += palette (C, U, 0.8 + 0.1 * float (tri), pal, hue) * lineI (d, w, U) * (0.25 + U[7]);
-    }
-
-    // segunda flor (semente de 19) em contra-rotação, escala 1/φ, ténue
-    float2 q2 = rot2 (-rot * 1.6) * p;
-    float R2 = R * 0.618;
-    for (int a = -2; a <= 2; ++a)
-    {
-        for (int b = -2; b <= 2; ++b)
-        {
-            if (max (abs (a), max (abs (b), abs (-a - b))) > 2)
-                continue;
-            float2 c = R2 * (float2 (1.0, 0.0) * float (a) + float2 (0.5, 0.8660254) * float (b));
-            col += palette (C, U, 0.5 + t * 0.01, pal, hue) * lineI ((length (q2 - c) - R2), w, U) * (0.08 + 0.25 * U[8]);
-        }
-    }
-
-    // anel duplo exterior com 24 contas (cada uma ouve uma banda)
-    col += palette (C, U, 0.8, pal, hue) * (lineI ((rq - outer), w, U) + lineI ((rq - outer * 1.05), w, U)) * (0.5 + U[4]);
-    float qa = atan2 (q.y, q.x);
-    float bead = floor ((qa / 6.2831853 + 0.5) * 24.0);
-    float ba = (bead + 0.5) / 24.0 * 6.2831853 - 3.14159265;
-    float2 bp = outer * 1.025 * float2 (cos (ba), sin (ba));
-    float be = specAt (S, bead / 24.0);
-    col += palette (C, U, bead / 24.0, pal, hue) * exp (-dot (q - bp, q - bp) / (0.00003 + 0.0002 * be)) * (0.3 + be);
-
-    // centro (bindu)
-    col += palette (C, U, 0.1, pal, hue) * exp (-rq * rq / (0.0004 + 0.002 * beat)) * (0.5 + beat);
-    return col * 0.8;
-}
-
-// 11 — Sólidos (aprofundada na 0.0.7): dodecaedro ⊃ icosaedro ⊃ cubo ⊃
+// 6 — Sólidos (aprofundada na 0.0.7): dodecaedro ⊃ icosaedro ⊃ cubo ⊃
 //      estrela-tetraedro ⊃ estrela pequena em contra-rotação. Os vértices
 //      vêm já rodados e projetados do CPU (buffer 7); aqui só se desenham as
 //      96 arestas, um halo suave, os vértices e as esferas envolventes.
@@ -821,7 +562,7 @@ float3 scenePlatonic (float2 p, constant float* U, constant float* S, int pal, f
     return col * 0.75;
 }
 
-// 12 — Yantra (aprofundada na 0.0.7)
+// 7 — Yantra (aprofundada na 0.0.7)
 //      9 triângulos entrelaçados que formam o mosaico de pequenos triângulos
 //      (cor alternada pela paridade), dois anéis de pétalas com nervuras,
 //      três círculos, quadrados exteriores com portas em T (bhupura) e raios
@@ -923,7 +664,7 @@ float3 sceneYantra (float2 p, constant float* U, constant float* S, int pal, flo
     return col * 0.8;
 }
 
-// 13 — Áurea (aprofundada na 0.0.7)
+// 8 — Áurea (aprofundada na 0.0.7)
 //      * retângulo de ouro dividido em 12 quadrados de Fibonacci com os arcos
 //        que formam a espiral áurea verdadeira, a "respirar" devagar
 //      * sementes de girassol (ângulo de ouro 137,5°) por baixo
@@ -1019,7 +760,7 @@ float3 sceneGolden (float2 p, constant float* U, constant float* S, int pal, flo
     return col * 0.8;
 }
 
-// 15 — Metatron: o Cubo de Metatron em três níveis encaixados (cada um
+// 10 — Metatron: o Cubo de Metatron em três níveis encaixados (cada um
 //      rodado 30° e menor 1/√3). Em cada acento as 78 linhas voltam a ser
 //      traçadas uma a uma; cada círculo e cada linha ouvem uma banda.
 float3 sceneMetatron (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
@@ -1079,7 +820,7 @@ float3 sceneMetatron (float2 p, constant float* U, constant float* S, int pal, f
     return col * 0.8;
 }
 
-// 16 — Toro: círculos que passam todos pelo centro, vistos em perspetiva,
+// 11 — Toro: círculos que passam todos pelo centro, vistos em perspetiva,
 //      em duas camadas que rodam em sentidos opostos. Cada acento muda o
 //      número de círculos; os beats soltam anéis que viajam para fora.
 float3 sceneTorus (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
@@ -1118,7 +859,7 @@ float3 sceneTorus (float2 p, constant float* U, constant float* S, int pal, floa
     return col * 0.8;
 }
 
-// 14 — Imagem: a imagem arrastada/colada, com 5 tratamentos ao som.
+// 9 — Imagem: a imagem arrastada/colada, com 5 tratamentos ao som.
 //      Na 0.0.7 os controlos do painel passam a mexer na imagem:
 //        Zoom → aproxima/afasta (afastar mostra a imagem em espelho, tipo
 //               caleidoscópio)   Rotação → faz rodar   Distorção → ondula
@@ -1300,7 +1041,7 @@ float3 sceneImage (float2 uv, float2 p, float aspect, constant float* U, constan
     return lin * (1.0 - keep) / inject;
 }
 
-// 17 — Templo: geometria sagrada em 3D a sério. Um fractal de dobras
+// 12 — Templo: geometria sagrada em 3D a sério. Um fractal de dobras
 //      (simetria octaédrica, como os sólidos platónicos) visto num túnel
 //      caleidoscópico em que se mergulha sem fim. Luz nas arestas, nevoeiro,
 //      brilho onde os raios passam perto da estrutura. Os graves aceleram a
@@ -1402,34 +1143,30 @@ float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
                    constant float4* R, constant float4* C, int pal, float hue,
                    texture2d<float> img, sampler smp, constant float4* V)
 {
+    // 0.0.9: 13 cenas (saíram Grelha, Onda, Raiz, Tinta e Flor da Vida)
     if (scene == 0) return sceneTunnel (p, U, S, pal, hue, C);
     if (scene == 1) return sceneNebula (p, U, pal, hue, C);
-    if (scene == 2) return sceneLattice (p, aspect, U, S, pal, hue, C);
-    if (scene == 3) return sceneOrbit (p, U, S, P, pal, hue, C);
-    if (scene == 4) return sceneWave (uv, p, U, W, pal, hue, C);
-    if (scene == 5) return sceneTide (p, U, R, pal, hue, C);
-    if (scene == 6) return sceneGlass (p, U, S, pal, hue, C);
-    if (scene == 7) return sceneRoots (p, U, S, pal, hue, C);
-    if (scene == 8) return scenePollen (p, U, S, pal, hue, C);
-    if (scene == 9) return sceneInk (p, aspect, U, pal, hue, C);
-    if (scene == 14) return sceneImage (uv, p, aspect, U, S, img, smp, pal, hue, C);
-    if (scene == 17) return sceneTemple (p, U, S, pal, hue, C);
+    if (scene == 2) return sceneOrbit (p, U, S, P, pal, hue, C);
+    if (scene == 3) return sceneTide (p, U, R, pal, hue, C);
+    if (scene == 4) return sceneGlass (p, U, S, pal, hue, C);
+    if (scene == 5) return scenePollen (p, U, S, pal, hue, C);
+    if (scene == 9) return sceneImage (uv, p, aspect, U, S, img, smp, pal, hue, C);
+    if (scene >= 12) return sceneTemple (p, U, S, pal, hue, C);
 
     // geometria sagrada: inclinação 3D (U[48]) e estilo do traço (U[47])
     float2 tp = tiltPlane (p, U[48]);
     float3 g;
-    if (scene == 10)      g = sceneFlower (tp, U, S, pal, hue, C);
-    else if (scene == 11) g = scenePlatonic (p, U, S, pal, hue, C, V);   // já é 3D
-    else if (scene == 12) g = sceneYantra (tp, U, S, pal, hue, C);
-    else if (scene == 13) g = sceneGolden (tp, U, S, pal, hue, C);
-    else if (scene == 15) g = sceneMetatron (tp, U, S, pal, hue, C);
-    else                  g = sceneTorus (tp, U, S, pal, hue, C);
-    // fundo: uma rede ténue de flor da vida dá profundidade ao vazio
-    float2 bq = tp * 7.0;
-    float2 hb = float2 (bq.x + bq.y * 0.57735, bq.y * 1.1547);
-    float2 cell = fract (hb) - 0.5;
-    float lattice = exp (-sq ((length (cell) - 0.45) / 0.02)) * 0.025 * (0.4 + U[4]);
-    g += palette (C, U, 0.6, pal, hue) * lattice * smoothstep (0.9, 0.2, length (p));
+    if (scene == 6)      g = scenePlatonic (p, U, S, pal, hue, C, V);   // já é 3D
+    else if (scene == 7) g = sceneYantra (tp, U, S, pal, hue, C);
+    else if (scene == 8) g = sceneGolden (tp, U, S, pal, hue, C);
+    else if (scene == 10) g = sceneMetatron (tp, U, S, pal, hue, C);
+    else                 g = sceneTorus (tp, U, S, pal, hue, C);
+    // fundo: anéis concêntricos ténues e raios finos (como as linhas de um
+    // mostrador) dão profundidade ao vazio sem competir com a figura
+    float br = length (tp);
+    float rings = exp (-sq ((fract (br * 9.0 - U[0] * 0.05) - 0.5) / 0.04)) * 0.018;
+    float spokes = exp (-sq (sin (atan2 (tp.y, tp.x) * 12.0) / 0.03)) * 0.012 * smoothstep (0.05, 0.3, br);
+    g += palette (C, U, 0.6, pal, hue) * (rings + spokes) * (0.4 + U[4]) * smoothstep (0.9, 0.2, length (p));
     return styleFinish (g, tp, U);
 }
 

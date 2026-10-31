@@ -87,13 +87,16 @@ struct ParamSpec
 };
 
 // Opções das listas
-constexpr int kNumScenes = 18;
-constexpr int kNumScenesV007 = 17; // número de cenas na 0.0.7
-constexpr int kSceneImage = 14;   // índice da cena "Imagem"
-constexpr int kNumScenesV005 = 10; // número de cenas na 0.0.5
-constexpr int kNumScenesV006 = 15; // número de cenas na 0.0.6
-constexpr int kNumScenesV001 = 5; // número de cenas na 0.0.1 (para converter projetos antigos)
-constexpr int kNumScenesV004 = 7; // número de cenas da 0.0.2 à 0.0.4
+// 0.0.9: saíram Grelha, Onda, Raiz, Tinta e Flor da Vida → 13 cenas
+constexpr int kNumScenes = 13;
+constexpr int kSceneImage = 9;     // índice da cena "Imagem"
+
+// Até à 0.0.8 a lista de cenas foi sempre crescendo no fim (até 18 cenas).
+// Número de cenas guardadas por cada versão do estado do projeto:
+int legacySceneCount (int stateVersion);
+// Converte o número de uma cena da lista antiga (18) para a lista atual (13).
+// As cenas que saíram passam para a mais parecida.
+int legacySceneToCurrent (int oldIndex);
 constexpr int kNumPalettes = 5;
 constexpr int kNumPalettesV002 = 4; // número de paletas até à 0.0.2 (para converter projetos antigos)
 constexpr int kPaletteCustom = 4;   // índice da paleta "Personalizada"

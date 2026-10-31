@@ -57,7 +57,8 @@ bool randomModeTouches (RandomMode mode, ParamId id)
 			       id == kParamSmoothing || id == kParamBeatReact || id == kParamOpen;
 		case RandomMode::Effects:
 			return id == kParamGlitch || id == kParamLens || id == kParamLensAmount || id == kParamGrain ||
-			       id == kParamSymmetry || id == kParamImageMode || id == kParamLineStyle || id == kParamTilt;
+			       id == kParamSymmetry || id == kParamImageMode || id == kParamLineStyle || id == kParamTilt ||
+			       id == kParamBloom;
 		case RandomMode::Image:
 			return id == kParamScene || id == kParamImageMode || id == kParamImageTint || id == kParamZoom ||
 			       id == kParamRotation || id == kParamWarp || id == kParamHue || id == kParamPalette ||
@@ -138,6 +139,7 @@ void Randomizer::randomizeParam (Look& out, ParamId id, bool hasImage)
 		case kParamLineStyle:   v = indexToNorm (1 + pick (kNumLineStyles - 1), kNumLineStyles); break;
 		case kParamTilt:        v = uni (0, 1) < 0.3 ? uni (0.0, 0.1) : uni (0.15, 0.7); break;
 		case kParamOpen:        v = uni (0, 1) < 0.6 ? 0.5 : uni (0.25, 0.9); break; // quase sempre "com a música"
+		case kParamBloom:       v = uni (0.25, 0.8); break;
 		default: break;
 	}
 	out.values[id] = std::clamp (v, 0.0, 1.0);

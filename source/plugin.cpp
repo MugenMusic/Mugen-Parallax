@@ -34,8 +34,9 @@ constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
 //   8 = 0.0.8 (18 cenas, 8 modos de imagem)
 //   9 = 0.0.9 (13 cenas: saíram Grelha, Onda, Raiz, Tinta, Flor da Vida)
 //  10 = 0.0.10 (14 cenas: entrou a Réptil; parâmetro Abertura)
+//  11 = 0.0.11 (17 cenas: Mercúrio, Giroscópio, Medusa; parâmetro Bloom)
 // Projetos antigos são convertidos ao abrir.
-constexpr int32 kStateVersion = 10;
+constexpr int32 kStateVersion = 11;
 constexpr int32 kImageMagic = 0x4D474931; // 'MGI1'
 constexpr int32 kColorsMagic = 0x4D474331;   // 'MGC1'
 constexpr int32 kMemoriesMagic = 0x4D474D31; // 'MGM1'
@@ -391,7 +392,7 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 			// passar para a lista atual de 13 (as cenas que saíram vão para a
 			// mais parecida)
 			// e a 0.0.9 tinha 13 cenas (a Réptil entrou no fim na 0.0.10)
-			if (version < 10 && id == kParamScene)
+			if (version < 11 && id == kParamScene)
 			{
 				int idx = normToIndex (value, legacySceneCount (version));
 				if (version < 9)
@@ -907,6 +908,7 @@ void MugenVisualizer::uiPollAutomation ()
 //               Fá#=Sólidos  Sol=Yantra  Sol#=Áurea  Lá=Imagem
 //               Lá#=cena anterior  Si=cena seguinte   (em qualquer oitava)
 //               Oitava alta (MIDI 84+): Dó=Metatron Dó#=Toro Ré=Templo Ré#=Réptil
+//               Mi=Mercúrio Fá=Giroscópio Fá#=Medusa
 //    Memórias:  Dó..Sol (8 notas: Dó Dó# Ré Ré# Mi Fá Fá# Sol) = A..H
 //    Em todos os modos (menos Off) cada nota dá um pulso com a sua velocity.
 //==============================================================================
@@ -934,8 +936,8 @@ void MugenVisualizer::handleMidiEvents (IEventList* events)
 		if (mode == kMidiScenes)
 		{
 			int cmd = -1;
-			// oitava alta (MIDI 84+, "Dó5" no Ableton): Dó, Dó#, Ré, Ré# = cenas 10..13
-			// (Metatron, Toro, Templo, Réptil)
+			// oitava alta (MIDI 84+, "Dó5" no Ableton): Dó..Fá# = cenas 10..16
+			// (Metatron, Toro, Templo, Réptil, Mercúrio, Giroscópio, Medusa)
 			if (e.noteOn.pitch >= 84 && pc < kNumScenes - 10)
 				cmd = 10 + pc;
 			else if (pc < 10)

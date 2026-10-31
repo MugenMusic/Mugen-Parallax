@@ -13,7 +13,8 @@ namespace Mugen {
 
 const char* const kSceneNames[kNumScenes] = {
 	"Túnel", "Nébula", "Órbita", "Maré", "Vitral", "Pólen",
-	"Sólidos", "Yantra", "Áurea", "Imagem", "Metatron", "Toro", "Templo", "Réptil"
+	"Sólidos", "Yantra", "Áurea", "Imagem", "Metatron", "Toro", "Templo", "Réptil",
+	"Mercúrio", "Giroscópio", "Medusa"
 };
 
 //------------------------------------------------------------------------------
@@ -28,7 +29,8 @@ int legacySceneCount (int stateVersion)
 	if (stateVersion < 7) return 15;
 	if (stateVersion < 8) return 17;
 	if (stateVersion < 9) return 18;
-	return 13; // 0.0.9
+	if (stateVersion < 10) return 13; // 0.0.9
+	return 14;                         // 0.0.10
 }
 
 int legacySceneToCurrent (int oldIndex)
@@ -146,6 +148,7 @@ static const ParamSpec kSpecs[kNumParams] = {
 	{ kParamLineStyle,   "Traço",               "Traço",       ParamKind::List,    indexToNormStatic (1, kNumLineStyles), kNumLineStyles, kLineStyleNames, 0.0, 0.0, true },
 	{ kParamTilt,        "Inclinação",          "Inclinação",  ParamKind::Percent, 0.25, 0, nullptr,          0.0,   1.0,  true },
 	{ kParamOpen,        "Abertura (Réptil)",   "Abertura",    ParamKind::Percent, 0.50, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamBloom,       "Bloom (brilho difuso)", "Bloom",     ParamKind::Percent, 0.50, 0, nullptr,          0.0,   1.0,  true },
 };
 
 //------------------------------------------------------------------------------
@@ -202,6 +205,7 @@ const char* paramKey (ParamId id)
 		case kParamLineStyle: return "linestyle";
 		case kParamTilt: return "tilt";
 		case kParamOpen: return "open";
+		case kParamBloom: return "bloom";
 		case kNumParams: break;
 	}
 	return "";

@@ -62,6 +62,9 @@ enum ParamId : Steinberg::uint32
 	// --- novos na 0.0.10 ---
 	kParamOpen,        // Abertura da cabeça na cena Réptil (0 fechada · 50% com a música · 100% aberta)
 
+	// --- novos na 0.0.11 ---
+	kParamBloom,       // brilho difuso à volta das luzes fortes (todas as cenas)
+
 	kNumParams
 };
 
@@ -92,9 +95,18 @@ struct ParamSpec
 // Opções das listas
 // 0.0.9: saíram Grelha, Onda, Raiz, Tinta e Flor da Vida → 13 cenas
 // 0.0.10: nova cena Réptil no fim → 14 cenas
-constexpr int kNumScenes = 14;
+// 0.0.11: Mercúrio, Giroscópio e Medusa no fim → 17 cenas
+constexpr int kNumScenes = 17;
 constexpr int kSceneImage = 9;     // índice da cena "Imagem"
 constexpr int kSceneReptile = 13;  // índice da cena "Réptil"
+constexpr int kSceneMercury = 14;
+constexpr int kSceneGyro = 15;
+constexpr int kSceneJelly = 16;
+// Cenas com um "objeto" 3D (ou a Imagem): o feedback fica curto para não escorrer
+inline bool sceneIsObject (int s)
+{
+	return s == kSceneImage || s >= kSceneReptile;
+}
 
 // Até à 0.0.8 a lista de cenas foi sempre crescendo no fim (até 18 cenas);
 // a 0.0.9 tinha 13 e a 0.0.10 junta a Réptil no fim.

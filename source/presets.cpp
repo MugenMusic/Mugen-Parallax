@@ -49,6 +49,8 @@ bool parseHexColor (const std::string& v, uint32_t& out)
 // Presets de fábrica. Os valores das listas são o número da opção:
 //   scene:    0 Túnel 1 Nébula 2 Órbita 3 Maré 4 Vitral 5 Pólen 6 Sólidos 7 Yantra
 //             8 Áurea 9 Imagem 10 Metatron 11 Toro 12 Templo 13 Réptil
+//             14 Mercúrio 15 Giroscópio 16 Medusa
+//   bloom:    brilho difuso à volta das luzes (0..1)
 //   open:     Abertura da cabeça na Réptil (0 fechada · 0.5 com a música · 1 aberta)
 //   linestyle: 0 Clássico 1 Néon 2 Giz 3 Ouro 4 Tinta     tilt: 0..1 (inclinação 3D)
 //   palette:  0 Espectro 1 Mono 2 Neon 3 Térmico 4 Personalizada
@@ -122,6 +124,18 @@ const FactoryEntry kFactory[] = {
 	  "scene=13\npalette=2\nsymmetry=0\nsmoothing=0.40\nfeedback=0.45\nzoom=0.55\nrotation=0.56\n"
 	  "warp=0.10\nglitch=0.10\nbeat=0.80\nhue=0.00\nbrightness=0.62\nlens=3\nlensamount=0.35\ngrain=0.05\n"
 	  "tilt=0.32\nopen=0.75\n" },
+	{ "Mercúrio Líquido",
+	  "scene=14\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.20\nzoom=0.52\nrotation=0.53\n"
+	  "warp=0.00\nglitch=0.00\nbeat=0.70\nhue=0.00\nbrightness=0.60\nlens=0\nlensamount=0.30\ngrain=0.06\n"
+	  "tilt=0.25\nbloom=0.55\ncolor1=#05060A\ncolor2=#2B3550\ncolor3=#C9D3E6\ncolor4=#7FE3FF\n" },
+	{ "Giroscópio de Ouro",
+	  "scene=15\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.25\nzoom=0.50\nrotation=0.52\n"
+	  "warp=0.00\nglitch=0.00\nbeat=0.70\nhue=0.00\nbrightness=0.60\nlens=1\nlensamount=0.25\ngrain=0.10\n"
+	  "tilt=0.30\nbloom=0.65\ncolor1=#070503\ncolor2=#3A2410\ncolor3=#E8B04A\ncolor4=#FFD9A0\n" },
+	{ "Medusa Abissal",
+	  "scene=16\npalette=4\nsymmetry=0\nsmoothing=0.55\nfeedback=0.35\nzoom=0.50\nrotation=0.50\n"
+	  "warp=0.00\nglitch=0.00\nbeat=0.75\nhue=0.00\nbrightness=0.62\nlens=3\nlensamount=0.25\ngrain=0.08\n"
+	  "tilt=0.25\nbloom=0.70\ncolor1=#020611\ncolor2=#0B2A55\ncolor3=#57E6FF\ncolor4=#FF7AD9\n" },
 };
 
 constexpr int kNumFactory = static_cast<int> (sizeof (kFactory) / sizeof (kFactory[0]));

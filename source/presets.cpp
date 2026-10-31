@@ -46,6 +46,7 @@ bool parseHexColor (const std::string& v, uint32_t& out)
 //------------------------------------------------------------------------------
 // Presets de fábrica. Os valores das listas são o número da opção:
 //   scene:    0 Túnel 1 Nébula 2 Grelha 3 Órbita 4 Onda 5 Maré 6 Vitral 7 Raiz 8 Pólen 9 Tinta
+//             10 Flor da Vida 11 Sólidos 12 Yantra 13 Áurea 14 Imagem
 //   palette:  0 Espectro 1 Mono 2 Neon 3 Térmico 4 Personalizada
 //   symmetry: 0 Off 1 "2" 2 "3" 3 "4" 4 "5" 5 "6" 6 "8" 7 "12"
 //   lens:     0 Nenhuma 1 Película 2 Fuga de luz 3 Bokeh 4 Dupla exposição 5 Reflexo
@@ -93,6 +94,21 @@ const FactoryEntry kFactory[] = {
 	{ "Caderno de Tinta",
 	  "scene=9\npalette=1\nsymmetry=0\nsmoothing=0.40\nfeedback=0.96\nzoom=0.50\nrotation=0.50\n"
 	  "warp=0.20\nglitch=0.00\nbeat=0.65\nhue=0.58\nbrightness=0.62\nlens=1\nlensamount=0.35\ngrain=0.40\n" },
+	{ "Flor de Luz",
+	  "scene=10\npalette=4\nsymmetry=0\nsmoothing=0.45\nfeedback=0.62\nzoom=0.53\nrotation=0.51\n"
+	  "warp=0.05\nglitch=0.00\nbeat=0.70\nhue=0.00\nbrightness=0.62\nlens=1\nlensamount=0.30\ngrain=0.20\n"
+	  "color1=#1A1033\ncolor2=#7A4FD8\ncolor3=#F2B544\ncolor4=#FFF4D6\n" },
+	{ "Sólidos em Órbita",
+	  "scene=11\npalette=2\nsymmetry=0\nsmoothing=0.40\nfeedback=0.72\nzoom=0.55\nrotation=0.50\n"
+	  "warp=0.10\nglitch=0.10\nbeat=0.75\nhue=0.55\nbrightness=0.62\nlens=4\nlensamount=0.35\ngrain=0.05\n" },
+	{ "Yantra Dourado",
+	  "scene=12\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.50\nzoom=0.51\nrotation=0.50\n"
+	  "warp=0.05\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.62\nlens=2\nlensamount=0.35\ngrain=0.25\n"
+	  "color1=#2B0505\ncolor2=#B3261E\ncolor3=#F2A93B\ncolor4=#FFE9A8\n" },
+	{ "Girassol Áureo",
+	  "scene=13\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.55\nzoom=0.52\nrotation=0.52\n"
+	  "warp=0.10\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.60\nlens=3\nlensamount=0.30\ngrain=0.15\n"
+	  "color1=#2E1B05\ncolor2=#7A5A12\ncolor3=#F5C518\ncolor4=#8DBE4A\n" },
 	{ "Mandala de Raízes",
 	  "scene=7\npalette=0\nsymmetry=6\nsmoothing=0.45\nfeedback=0.70\nzoom=0.58\nrotation=0.54\n"
 	  "warp=0.15\nglitch=0.05\nbeat=0.75\nhue=0.30\nbrightness=0.60\nlens=4\nlensamount=0.40\ngrain=0.10\n" },

@@ -48,6 +48,9 @@ enum ParamId : Steinberg::uint32
 	// --- novos na 0.0.5 ---
 	kParamMidiMode,    // o que as notas MIDI fazem (Off, Cenas, Memórias, Só pulsos)
 
+	// --- novos na 0.0.6 ---
+	kParamImageMode,   // tratamento da cena Imagem
+
 	kNumParams
 };
 
@@ -76,7 +79,9 @@ struct ParamSpec
 };
 
 // Opções das listas
-constexpr int kNumScenes = 10;
+constexpr int kNumScenes = 15;
+constexpr int kSceneImage = 14;   // índice da cena "Imagem"
+constexpr int kNumScenesV005 = 10; // número de cenas na 0.0.5
 constexpr int kNumScenesV001 = 5; // número de cenas na 0.0.1 (para converter projetos antigos)
 constexpr int kNumScenesV004 = 7; // número de cenas da 0.0.2 à 0.0.4
 constexpr int kNumPalettes = 5;
@@ -88,6 +93,7 @@ constexpr int kNumMemories = 8;             // memórias A..H guardadas no proje
 constexpr int kNumMemoryItems = kNumMemories + 1; // + "Manual"
 constexpr int kNumTransitions = 7;
 constexpr int kNumMidiModes = 4;
+constexpr int kNumImageModes = 5;
 enum MidiMode { kMidiOff = 0, kMidiScenes, kMidiMemories, kMidiPulses };
 constexpr int kNumSymmetries = 8;
 constexpr int kNumAutoScene = 4;
@@ -101,6 +107,7 @@ extern const char* const kLensNames[kNumLenses];
 extern const char* const kMemoryNames[kNumMemoryItems];
 extern const char* const kTransitionNames[kNumTransitions];
 extern const char* const kMidiModeNames[kNumMidiModes];
+extern const char* const kImageModeNames[kNumImageModes];
 
 // Duração de cada opção de Transição: tempos (semínimas) e compassos.
 // Duração total = beats + bars * comprimento do compasso.

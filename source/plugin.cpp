@@ -30,8 +30,10 @@ constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
 // Versões do estado guardado no projeto:
 //   1 = 0.0.1   2 = 0.0.2 (mais cenas)   3 = 0.0.3 (mais paletas + cores personalizadas)
 //   4 = 0.0.4 (memórias A–H)   5 = 0.0.5 (10 cenas, Notas MIDI)
+//   6 = 0.0.6 (15 cenas, imagem guardada no projeto)
 // Projetos antigos são convertidos ao abrir.
-constexpr int32 kStateVersion = 5;
+constexpr int32 kStateVersion = 6;
+constexpr int32 kImageMagic = 0x4D474931; // 'MGI1'
 constexpr int32 kColorsMagic = 0x4D474331;   // 'MGC1'
 constexpr int32 kMemoriesMagic = 0x4D474D31; // 'MGM1'
 constexpr int32 kMaxLookText = 64 * 1024;
@@ -380,6 +382,9 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 			// da 0.0.2 à 0.0.4 havia 7 cenas: manter a mesma com a lista nova de 10
 			else if (version < 5 && id == kParamScene)
 				value = indexToNorm (normToIndex (value, kNumScenesV004), kNumScenes);
+			// na 0.0.5 havia 10 cenas: manter a mesma com a lista nova de 15
+			else if (version < 6 && id == kParamScene)
+				value = indexToNorm (normToIndex (value, kNumScenesV005), kNumScenes);
 			// até à 0.0.2 havia 4 paletas: manter a mesma com a lista nova de 5
 			if (version < 3 && id == kParamPalette)
 				value = indexToNorm (normToIndex (value, kNumPalettesV002), kNumPalettes);
@@ -433,6 +438,31 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 		}
 	}
 
+	// Imagem (a partir da versão 6). Um projeto sem imagem limpa a anterior.
+	{
+		std::vector<uint8_t> jpeg;
+		int32 iw = 0, ih = 0;
+		if (version >= 6)
+		{
+			int32 imagic = 0, len = 0;
+			if (s.readInt32 (imagic) && imagic == kImageMagic && s.readInt32 (iw) && s.readInt32 (ih) &&
+			    s.readInt32 (len) && len > 0 && static_cast<size_t> (len) <= kMaxImageBytes)
+			{
+				jpeg.resize (static_cast<size_t> (len));
+				int32 got = 0;
+				if (s.getStream ()->read (jpeg.data (), len, &got) != kResultOk || got != len)
+					jpeg.clear ();
+			}
+		}
+		std::lock_guard<std::mutex> lock (imageMutex);
+		const bool changed = !(jpeg.empty () && imageJpeg.empty ());
+		imageJpeg = std::move (jpeg);
+		imageWidth = imageJpeg.empty () ? 0 : iw;
+		imageHeight = imageJpeg.empty () ? 0 : ih;
+		if (changed)
+			imageSeq.fetch_add (1, std::memory_order_release);
+	}
+
 	// A memória guardada no projeto já está aplicada (os parâmetros são esses)
 	const int mem = normToIndex (audioParams[kParamMemory].load (), kNumMemoryItems);
 	processMemory.store (mem);
@@ -474,7 +504,73 @@ tresult PLUGIN_API MugenVisualizer::getState (IBStream* state)
 				state->write (const_cast<char*> (text.data ()), static_cast<int32> (text.size ()), nullptr);
 		}
 	}
+
+	s.writeInt32 (kImageMagic);
+	{
+		std::lock_guard<std::mutex> lock (imageMutex);
+		s.writeInt32 (imageWidth);
+		s.writeInt32 (imageHeight);
+		s.writeInt32 (static_cast<int32> (imageJpeg.size ()));
+		if (!imageJpeg.empty ())
+			state->write (imageJpeg.data (), static_cast<int32> (imageJpeg.size ()), nullptr);
+	}
 	return kResultOk;
+}
+
+//==============================================================================
+//  IMAGEM
+//==============================================================================
+void MugenVisualizer::uiSetImage (std::vector<uint8_t> jpeg, int width, int height)
+{
+	if (jpeg.empty () || jpeg.size () > kMaxImageBytes)
+		return;
+	{
+		std::lock_guard<std::mutex> lock (imageMutex);
+		imageJpeg = std::move (jpeg);
+		imageWidth = width;
+		imageHeight = height;
+	}
+	imageSeq.fetch_add (1, std::memory_order_release);
+	markDirty ();
+}
+
+void MugenVisualizer::uiClearImage ()
+{
+	{
+		std::lock_guard<std::mutex> lock (imageMutex);
+		if (imageJpeg.empty ())
+			return;
+		imageJpeg.clear ();
+		imageWidth = imageHeight = 0;
+	}
+	imageSeq.fetch_add (1, std::memory_order_release);
+	markDirty ();
+}
+
+bool MugenVisualizer::hasImage () const
+{
+	std::lock_guard<std::mutex> lock (imageMutex);
+	return !imageJpeg.empty ();
+}
+
+void MugenVisualizer::imageSize (int& w, int& h) const
+{
+	std::lock_guard<std::mutex> lock (imageMutex);
+	w = imageWidth;
+	h = imageHeight;
+}
+
+bool MugenVisualizer::uiImageIfChanged (uint32_t& version, std::vector<uint8_t>& out, int& w, int& h) const
+{
+	const uint32_t v = imageSeq.load (std::memory_order_acquire);
+	if (v == version)
+		return false;
+	std::lock_guard<std::mutex> lock (imageMutex);
+	version = imageSeq.load (std::memory_order_acquire);
+	out = imageJpeg;
+	w = imageWidth;
+	h = imageHeight;
+	return true;
 }
 
 //------------------------------------------------------------------------------
@@ -784,6 +880,8 @@ void MugenVisualizer::uiPollAutomation ()
 //    Cenas:     Dó=Túnel  Dó#=Nébula  Ré=Grelha  Ré#=Órbita  Mi=Onda  Fá=Maré
 //               Fá#=Vitral  Sol=Raiz  Sol#=Pólen  Lá=Tinta
 //               Lá#=cena anterior  Si=cena seguinte   (em qualquer oitava)
+//               Oitava alta (MIDI 84+): Dó=Flor da Vida Dó#=Sólidos Ré=Yantra
+//               Ré#=Áurea Mi=Imagem
 //    Memórias:  Dó..Sol (8 notas: Dó Dó# Ré Ré# Mi Fá Fá# Sol) = A..H
 //    Em todos os modos (menos Off) cada nota dá um pulso com a sua velocity.
 //==============================================================================
@@ -811,7 +909,10 @@ void MugenVisualizer::handleMidiEvents (IEventList* events)
 		if (mode == kMidiScenes)
 		{
 			int cmd = -1;
-			if (pc < kNumScenes)
+			// oitava alta (MIDI 84+, "Dó5" no Ableton): Dó..Mi = cenas 11..15
+			if (e.noteOn.pitch >= 84 && pc < kNumScenes - 10)
+				cmd = 10 + pc;
+			else if (pc < 10)
 				cmd = pc;
 			else if (pc == 10)
 				cmd = 100;

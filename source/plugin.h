@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace Mugen {
 
@@ -120,6 +121,17 @@ public:
 	int uiInkSnapshot (float* out4, int maxPoints) const;
 	static constexpr int kMaxInkPoints = 64;
 
+	// ---- Imagem (arrastar / colar) ------------------------------------------
+	// Guardada no projeto como JPEG (já reduzida a no máximo 3840 px).
+	static constexpr size_t kMaxImageBytes = 24u * 1024u * 1024u;
+	void uiSetImage (std::vector<uint8_t> jpeg, int width, int height);
+	void uiClearImage ();
+	bool hasImage () const;
+	uint32_t imageVersion () const { return imageSeq.load (std::memory_order_acquire); }
+	// Copia a imagem se mudou desde 'version' (e atualiza-o). out vazio = sem imagem.
+	bool uiImageIfChanged (uint32_t& version, std::vector<uint8_t>& out, int& w, int& h) const;
+	void imageSize (int& w, int& h) const;
+
 private:
 	template <typename SampleType>
 	void processAudio (SampleType** in, SampleType** out, Steinberg::int32 numInChannels,
@@ -181,6 +193,13 @@ private:
 	InkPoint inkPoints[kMaxInkPoints];
 	int inkHead = 0;   // próxima posição a escrever
 	int inkCount = 0;
+
+	// Imagem (protegida por imageMutex: a DAW pode guardar o projeto noutra thread)
+	mutable std::mutex imageMutex;
+	std::vector<uint8_t> imageJpeg;
+	int imageWidth = 0;
+	int imageHeight = 0;
+	std::atomic<uint32_t> imageSeq {1};
 
 	double transitionSeconds () const;
 	void handleMidiEvents (Steinberg::Vst::IEventList* events);

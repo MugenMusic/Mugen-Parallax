@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.5** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.6** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -38,6 +38,25 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 9. **Pólen** — milhares de grãos levados pelo vento; os médios juntam-nos em nuvens, os agudos fazem-nos cintilar, os beats sopram-nos para fora
 10. **Tinta** — um pincel invisível pinta ao ritmo; os graves alargam o traço e os beats salpicam tinta. Com Feedback alto a tinta fica no "papel"
 
+**Geometria sagrada**
+
+11. **Flor da Vida** — círculos numa rede hexagonal (cada centro sobre o círculo vizinho). Cresce por gerações a cada acento (semente → flor → fruto) e roda 30°; cada círculo ouve uma banda; os beats mandam uma onda de luz do centro para fora.
+12. **Sólidos** — icosaedro, cubo e estrela-tetraedro encaixados, em 3D. Graves aumentam-nos, médios aceleram a rotação, agudos acendem os vértices, acentos separam-nos.
+13. **Yantra** — 9 triângulos entrelaçados (4 para cima, 5 para baixo), dois anéis de pétalas e quadrados com portas. Cada triângulo ouve uma banda; o ponto central acende com o kick; os acentos mudam o número de pétalas.
+14. **Áurea** — sementes em filotaxia (ângulo de ouro, como num girassol) com uma espiral áurea. Cada semente ouve a banda da sua distância ao centro; os beats empurram uma onda para fora.
+
+**Imagem**
+
+15. **Imagem** — a tua imagem, com 5 tratamentos (controlo **Imagem**): Respirar, Mosaico (hexágonos), Relevo (luz a passar), Pontilhismo (pontos que rodam a cada beat) e Líquido. Com o Brilho por defeito as cores ficam iguais às do ficheiro.
+
+### Imagens (arrastar e colar)
+
+- **Arrasta** uma imagem do Finder, do navegador ou do Photos para cima do plugin (ou do Palco), ou **copia** uma imagem e carrega **⌘V** com o plugin à frente.
+- Também: menu **Imagem** → "Colar imagem", "Escolher ficheiro…", "Mostrar cena Imagem", "Tirar cores da imagem", "Remover imagem".
+- A imagem é reduzida a no máximo **3840 px** (4K) e guardada **dentro do projeto** (JPEG de alta qualidade). As 4 cores principais vão para a paleta **Personalizada**, e o plugin muda para a cena **Imagem** com a transição escolhida.
+- Funciona com JPEG, PNG, HEIC, TIFF, GIF, WebP, PDF… (tudo o que o macOS abre).
+- As memórias e presets não guardam a imagem: a imagem fica no projeto.
+
 ### Pincel (desenhar)
 
 Em **qualquer cena**, clica e arrasta sobre os visuais (no plugin ou no Palco) para desenhar. Funciona com rato, trackpad e caneta/tablet — a **pressão** da caneta (ou do trackpad Force Touch) muda a espessura, e os graves fazem o traço respirar. Os traços ficam no feedback: com **Feedback** alto duram muito, com baixo desaparecem depressa. A Simetria espelha o que desenhas.
@@ -49,7 +68,7 @@ O plugin tem uma entrada MIDI. O controlo **Notas MIDI** escolhe o que as notas 
 | Modo | O que fazem as notas (em qualquer oitava) |
 |---|---|
 | Off | nada |
-| Cenas | Dó=Túnel · Dó#=Nébula · Ré=Grelha · Ré#=Órbita · Mi=Onda · Fá=Maré · Fá#=Vitral · Sol=Raiz · Sol#=Pólen · Lá=Tinta · **Lá#=cena anterior** · **Si=cena seguinte** |
+| Cenas | Dó=Túnel · Dó#=Nébula · Ré=Grelha · Ré#=Órbita · Mi=Onda · Fá=Maré · Fá#=Vitral · Sol=Raiz · Sol#=Pólen · Lá=Tinta · **Lá#=cena anterior** · **Si=cena seguinte**. Na oitava alta (MIDI 84 e acima = **Dó5** no Ableton): Dó=Flor da Vida · Dó#=Sólidos · Ré=Yantra · Ré#=Áurea · Mi=Imagem |
 | Memórias | Dó, Dó#, Ré, Ré#, Mi, Fá, Fá#, Sol = memórias A…H (memórias vazias são ignoradas) |
 | Só pulsos | as notas só dão pulsos |
 
@@ -109,9 +128,9 @@ Todos os controlos são automatizáveis na DAW. **Duplo-clique** ou **Alt + cliq
   - Letras brancas = memória com look; cinzentas = vazia; botão aceso = memória atual.
 - **Transição** (controlo no painel): Corte, 1 tempo, 2 tempos, 1, 2, 4 ou 8 compassos. Segue o tempo da DAW (ou o BPM estimado, ou 120). Durante a transição as **cenas e paletas fundem-se** e as lentes trocam suavemente; o canto mostra "Transição → …  %".
 - **Automação**: na DAW aparece o parâmetro **Memória** (Manual, A…H). Desenha-o no arranjo para mudar de look nas secções da música. "Manual" não muda nada.
-- **Biblioteca** (menu): 12 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
+- **Biblioteca** (menu): 16 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
   `~/Library/Application Support/Mugen/Mugen Visualizer/Presets/` (formato `.mvpreset`, texto simples — podes copiá-los para outro Mac). "Abrir pasta dos presets" abre-a no Finder.
-- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Osciloscópio Verde, Grelha no Lago, Jardim Mugen, Raiz Profunda, Pólen Dourado, Caderno de Tinta, Mandala de Raízes.
+- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Osciloscópio Verde, Grelha no Lago, Jardim Mugen, Raiz Profunda, Pólen Dourado, Caderno de Tinta, Flor de Luz, Sólidos em Órbita, Yantra Dourado, Girassol Áureo, Mandala de Raízes.
 
 > Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena, Modo seguro e Notas MIDI.
 
@@ -156,6 +175,7 @@ resource/visuals.metal          shaders da GPU (cenas, feedback, pós-processame
 resource/Info.plist             identidade do bundle macOS
 source/params.*                 tabela de todos os parâmetros
 source/presets.*                looks: memórias, presets (texto) e presets Mugen
+source/imagepalette.*           tirar as 4 cores principais de uma imagem (k-means)
 source/plugin.*                 plugin VST3 (áudio passa intacto + análise)
 source/factory.cpp              nome, fabricante e categoria
 source/dsp/audioanalyzer.*      FFT, bandas, beats, BPM, forma de onda
@@ -166,6 +186,7 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.6** — geometria sagrada: Flor da Vida, Sólidos, Yantra, Áurea; cena Imagem com 5 tratamentos; arrastar/colar imagens até 4K guardadas no projeto, com cores tiradas para a paleta; 4 presets Mugen novos. Projetos da 0.0.5 abrem com a mesma cena.
 - **0.0.5** — cenas Raiz, Pólen e Tinta; pincel com rato/caneta (com pressão) em todas as cenas; entrada MIDI com modos Cenas, Memórias e Só pulsos; 4 presets Mugen novos. Projetos da 0.0.4 abrem com a mesma cena.
 - **0.0.4** — memórias A–H no projeto, parâmetro Memória automatizável, Transição em tempos/compassos com fusão de cenas e paletas, Biblioteca com 8 presets Mugen e presets do utilizador em disco.
 - **0.0.3** — 5 lentes fotográficas (Película, Fuga de luz, Bokeh, Dupla exposição, Reflexo), Grão, editor de paleta com 4 cores (paleta Personalizada). Projetos da 0.0.2 abrem com a mesma paleta.

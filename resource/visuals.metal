@@ -22,11 +22,13 @@
 //   24 contador beats 25 fase dos graves 26 sinal presente 27 semente do acento
 //   28 pulso do acento 29 ângulo de rotação sincronizado 30 modo seguro 31 lente
 //   32 intensidade da lente 33 grão 34 contador de frames
-//   35 cena de destino 36 fusão de cenas 37 paleta de destino 38 fusão de paletas 39 reservado
+//   35 cena de destino 36 fusão de cenas 37 paleta de destino 38 fusão de paletas
+//   39 número de pontos do pincel (0 = ninguém a desenhar)
 //  buffer 1: 64 bandas   buffer 2: 256 pontos de onda   buffer 3: 64 picos
 //  buffer 4: 8 ondulações (x, y, nascimento, força) para a cena Maré
 //  buffer 5 (feedback) / buffer 1 (post): 4 cores da paleta Personalizada (float4)
 //  textura 1 (post): "fantasma" da Dupla exposição
+//  buffer 6 (feedback): até 64 pontos do pincel (x, y, idade s, pressão; pressão<0 = início de traço)
 // =============================================================================
 #include <metal_stdlib>
 using namespace metal;
@@ -402,6 +404,194 @@ float3 sceneGlass (float2 p, constant float* U, constant float* S, int pal, floa
     return col * 0.8;
 }
 
+// Distância de um ponto a um segmento (pincel)
+float segDist (float2 p, float2 a, float2 b)
+{
+    float2 pa = p - a;
+    float2 ba = b - a;
+    float h = clamp (dot (pa, ba) / max (dot (ba, ba), 1.0e-6), 0.0, 1.0);
+    return length (pa - ba * h);
+}
+
+// Diferença de ângulos em -pi..pi
+float angleDiff (float a, float b)
+{
+    float d = a - b;
+    return d - 6.2831853 * floor ((d + M_PI_F) / 6.2831853);
+}
+
+// 7 — Raiz: raízes que crescem do centro; cada raiz ouve uma zona do espetro,
+//     os graves engrossam-nas, cada beat manda "seiva" de luz para as pontas
+//     e cada acento faz crescer um sistema de raízes novo.
+float3 sceneRoots (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
+{
+    float t = U[0];
+    float seed = U[27];
+    float bass = U[6];
+    float beat = U[11] * U[20];
+    float r = length (p);
+    float a = atan2 (p.y, p.x);
+    float3 col = float3 (0.0);
+    const int N = 7;
+
+    for (int i = 0; i < N; ++i)
+    {
+        float fi = float (i);
+        float base = fi / float (N) * 6.2831853 + seed * 1.7 + hash21 (float2 (fi, seed)) * 0.6;
+        float e = specAt (S, (fi + 0.5) / float (N));
+        float len = 0.12 + 0.55 * clamp (e * 1.2 + bass * 0.3, 0.0, 1.0);
+        // a raiz serpenteia: o ângulo muda com a distância ao centro
+        float ang = base + (vnoise (float2 (r * 4.0 + fi * 7.1, seed + fi)) - 0.5) * 2.4 * r
+                         + sin (r * 9.0 + fi + t * 0.2) * 0.06;
+        float d = abs (angleDiff (a, ang)) * r;
+        float w = mix (0.012, 0.002, clamp (r / len, 0.0, 1.0)) * (1.0 + bass * 0.6);
+        float fade = 1.0 - smoothstep (len * 0.8, len, r);
+        float line = exp (-(d / w) * (d / w)) * fade;
+        float pr = (1.0 - beat) * len;                       // seiva a correr para fora
+        float sap = exp (-(r - pr) * (r - pr) * 900.0) * beat;
+        col += palette (C, U, r * 1.5 + fi * 0.07 + t * 0.01, pal, hue) * line * (0.35 + e + sap * 2.5);
+
+        // 3 ramos por raiz, a abrir para os lados
+        for (int j = 0; j < 3; ++j)
+        {
+            float fj = float (j);
+            float r0 = len * (0.25 + 0.22 * fj);
+            if (r < r0)
+                continue;
+            float hj = hash21 (float2 (fi * 3.0 + fj, seed + 2.0));
+            float side = (fmod (fj + fi, 2.0) < 1.0) ? 1.0 : -1.0;
+            float off = side * (r - r0) * (1.5 + hj) / (r + 0.05);
+            float blen = r0 + len * 0.35 * (e + 0.3);
+            float d2 = abs (angleDiff (a, ang + off)) * r;
+            float w2 = w * 0.6;
+            float l2 = exp (-(d2 / w2) * (d2 / w2)) * (1.0 - smoothstep (blen * 0.8, blen, r));
+            col += palette (C, U, r * 1.5 + fi * 0.07 + 0.2, pal, hue) * l2 * (0.25 + e);
+        }
+    }
+    // semente no centro
+    col += palette (C, U, 0.1 + t * 0.02, pal, hue) * exp (-r * r * 900.0) * (0.6 + beat);
+    return col * 0.9;
+}
+
+// 8 — Pólen: milhares de grãos levados por um vento invisível; os médios
+//     juntam-nos em nuvens, os agudos fazem-nos cintilar, os beats sopram-nos.
+float3 scenePollen (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
+{
+    float t = U[0];
+    float mid = U[7];
+    float high = U[8];
+    float beat = U[11] * U[20];
+    float3 col = float3 (0.0);
+
+    // 3 nuvens que derivam devagar
+    float2 att[3];
+    for (int k = 0; k < 3; ++k)
+    {
+        float fk = float (k);
+        att[k] = float2 (sin (t * 0.11 + fk * 2.1 + U[27]), cos (t * 0.09 + fk * 1.7)) * float2 (0.55, 0.32);
+    }
+
+    for (int layer = 0; layer < 2; ++layer)
+    {
+        float fl = float (layer);
+        float scale = 9.0 + fl * 7.0;
+        float2 wind = float2 (t * (0.04 + 0.03 * fl) + U[25] * 0.05, sin (t * 0.1 + fl) * 0.05);
+        float2 q = (p + wind) * scale;
+        float2 cell = floor (q);
+        for (int j = -1; j <= 1; ++j)
+        {
+            for (int i = -1; i <= 1; ++i)
+            {
+                float2 id = cell + float2 (float (i), float (j));
+                float h = hash21 (id + fl * 17.0);
+                float h2 = hash21 (id * 1.3 + 5.0 + fl);
+                float2 pos = id + 0.5 + 0.35 * float2 (sin (t * (0.3 + h) + h * 6.28), cos (t * (0.27 + h2) + h2 * 6.28));
+                // puxar para a nuvem mais próxima (limitado a meia célula)
+                float2 world = pos / scale - wind;
+                float2 best = att[0];
+                for (int k = 1; k < 3; ++k)
+                    if (length (att[k] - world) < length (best - world))
+                        best = att[k];
+                float2 toward = best - world;
+                pos += normalize (toward + 1.0e-5) * min (length (toward) * scale, 0.45) * mid;
+                // sopro radial nos beats
+                pos += normalize (world + 1.0e-5) * beat * 0.35;
+
+                float d = length (q - pos);
+                float e = specAt (S, h);
+                float size = 0.05 + 0.08 * h + 0.12 * e;
+                float sparkle = 1.0 + high * 3.0 * step (0.85, hash21 (id + floor (t * 12.0)));
+                col += palette (C, U, h * 0.6 + fl * 0.3 + t * 0.01, pal, hue) *
+                       exp (-d * d / (size * size)) * (0.25 + e) * sparkle;
+            }
+        }
+    }
+    return col * 0.7;
+}
+
+// 9 — Tinta: um pincel invisível pinta traços ao ritmo; os graves alargam o
+//     traço, os beats salpicam tinta. Com Feedback alto a tinta fica no papel.
+float2 inkBrush (float tau, float seed, float aspect)
+{
+    return float2 (sin (tau * 0.37 + seed) * cos (tau * 0.13 + seed * 0.5) * 0.42 * aspect,
+                   sin (tau * 0.29 + seed * 2.0) * 0.36);
+}
+
+float3 sceneInk (float2 p, float aspect, constant float* U, int pal, float hue, constant float4* C)
+{
+    float t = U[0];
+    float dt = max (U[1], 0.001);
+    float seed = U[27] * 1.3;
+    float beat = U[11] * U[20];
+    float tau = t * 0.6 + U[25] * 0.8;               // anda mais depressa com graves
+    float dtau = dt * (0.6 + U[6] * 1.6);
+    float2 a = inkBrush (tau - dtau * 1.5, seed, aspect);
+    float2 b = inkBrush (tau, seed, aspect);
+    float d = segDist (p, a, b);
+    float w = (0.004 + 0.02 * U[6] + 0.01 * beat) * (0.7 + 0.6 * vnoise (p * 40.0 + t));
+    float ink = smoothstep (w, w * 0.4, d);
+    float3 col = palette (C, U, tau * 0.05 + U[9] * 0.3, pal, hue) * ink * 1.2;
+
+    // salpicos nos beats
+    if (beat > 0.35)
+    {
+        for (int k = 0; k < 6; ++k)
+        {
+            float fk = float (k);
+            float2 o = float2 (hash21 (float2 (fk, U[24])), hash21 (float2 (fk + 9.0, U[24]))) - 0.5;
+            float2 c = b + o * 0.28;
+            float rr = 0.003 + 0.012 * hash21 (float2 (fk, U[24] + 3.0));
+            col += palette (C, U, tau * 0.05 + 0.3, pal, hue) * smoothstep (rr, rr * 0.5, length (p - c)) * beat;
+        }
+    }
+    return col;
+}
+
+// Traços desenhados com o rato / caneta (em qualquer cena)
+float3 userInk (float2 p, float aspect, constant float* U, constant float4* K, constant float4* C, int pal, float hue)
+{
+    int n = int (U[39] + 0.5);
+    float3 col = float3 (0.0);
+    for (int i = 0; i < 64; ++i)
+    {
+        if (i >= n)
+            break;
+        float4 k1 = K[i];
+        if (k1.z > 0.35)
+            continue; // ponto antigo: já está pintado no feedback
+        float pr = abs (k1.w);
+        float2 b = (k1.xy - 0.5) * float2 (aspect, 1.0);
+        float2 a = b;
+        if (i > 0 && k1.w > 0.0) // continuação do traço: ligar ao ponto anterior
+            a = (K[i - 1].xy - 0.5) * float2 (aspect, 1.0);
+        float w = (0.003 + 0.014 * pr) * (1.0 + U[6] * 0.8 + U[11] * 0.3);
+        w *= 0.75 + 0.5 * vnoise (p * 60.0 + float (i));
+        float m = smoothstep (w, w * 0.3, segDist (p, a, b));
+        col = max (col, palette (C, U, k1.x * 0.5 + U[0] * 0.02, pal, hue) * m * 1.4);
+    }
+    return col;
+}
+
 // Escolhe a cena pelo número
 float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
                    constant float* U, constant float* S, constant float* W, constant float* P,
@@ -413,7 +603,10 @@ float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
     if (scene == 3) return sceneOrbit (p, U, S, P, pal, hue, C);
     if (scene == 4) return sceneWave (uv, p, U, W, pal, hue, C);
     if (scene == 5) return sceneTide (p, U, R, pal, hue, C);
-    return sceneGlass (p, U, S, pal, hue, C);
+    if (scene == 6) return sceneGlass (p, U, S, pal, hue, C);
+    if (scene == 7) return sceneRoots (p, U, S, pal, hue, C);
+    if (scene == 8) return scenePollen (p, U, S, pal, hue, C);
+    return sceneInk (p, aspect, U, pal, hue, C);
 }
 
 // ---------------------------------------------------------------------------
@@ -427,7 +620,8 @@ fragment float4 mv_feedback (VSOut in [[stage_in]],
                              constant float* W [[buffer (2)]],
                              constant float* P [[buffer (3)]],
                              constant float4* R [[buffer (4)]],
-                             constant float4* C [[buffer (5)]])
+                             constant float4* C [[buffer (5)]],
+                             constant float4* K [[buffer (6)]])
 {
     float t = U[0];
     float dt = clamp (U[1], 0.0, 0.1);
@@ -472,6 +666,10 @@ fragment float4 mv_feedback (VSOut in [[stage_in]],
 
     float inject = 0.25 + 0.75 * (1.0 - keep);
     float3 result = prev + add * inject;
+
+    // pincel: os traços desenhados ficam por cima, com força total
+    if (U[39] > 0.5)
+        result = max (result, userInk (p, aspect, U, K, C, pal, hue));
     // nunca deixar entrar NaN/infinito no ciclo de feedback
     if (any (isnan (result)) || any (isinf (result)))
         result = float3 (0.0);

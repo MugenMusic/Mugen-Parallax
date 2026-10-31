@@ -1,19 +1,19 @@
 // =============================================================================
 //  Mugen Visualizer — interface gráfica para macOS (Cocoa + Metal)
-//  Made by Mugen — versão 0.0.4
+//  Made by Mugen — versão 0.0.5
 //
 //  Estrutura:
 //    MacVisualView (C++, IPlugView do VST3)
-//      └── MugenVis004MainView (NSView)
-//            ├── MTKView  ← desenhado pela GPU pelo MugenVis004Renderer
+//      └── MugenVis005MainView (NSView)
+//            ├── MTKView  ← desenhado pela GPU pelo MugenVis005Renderer
 //            ├── etiqueta de informação (cena / BPM / sem sinal)
 //            └── painel de controlos (menus, caixas, sliders, botão Palco)
 //
-//    MugenVis004Stage (janela "Palco")
-//      └── MugenVis004StageView (MTKView) ← o seu próprio renderer
+//    MugenVis005Stage (janela "Palco")
+//      └── MugenVis005StageView (MTKView) ← o seu próprio renderer
 //          Só visuais; F ou duplo-clique = ecrã inteiro; Esc sai.
 //
-//  Os nomes das classes Objective-C têm o prefixo "MugenVis004" (muda a cada
+//  Os nomes das classes Objective-C têm o prefixo "MugenVis005" (muda a cada
 //  versão) para nunca colidirem com outra versão ou outro plugin carregado.
 //  Compilado com ARC (-fobjc-arc).
 // =============================================================================
@@ -61,11 +61,12 @@ enum UniformIndex
 	kUBeatCount, kUBassPhase, kUActive, kUAccentSeed,
 	kUAccentPulse, kUSpin, kUSafe, kULens,
 	kULensAmount, kUGrain, kUFrame, kUSceneB,
-	kUSceneMix, kUPaletteB, kUPaletteMix,
+	kUSceneMix, kUPaletteB, kUPaletteMix, kUInkCount,
 	kUCount = 40
 };
 
 constexpr int kLensDoubleExposure = 4; // índice de "Dupla exposição" em kLensNames
+constexpr int kSceneInk = 9;           // índice da cena "Tinta" em kSceneNames
 
 constexpr int kNumRipples = 8;
 
@@ -82,7 +83,7 @@ static NSString* MVString (const char* utf8)
 // =============================================================================
 #pragma mark - Renderer (GPU)
 // =============================================================================
-@interface MugenVis004Renderer : NSObject <MTKViewDelegate>
+@interface MugenVis005Renderer : NSObject <MTKViewDelegate>
 - (instancetype)initWithPlugin:(MugenVisualizer*)plugin view:(MTKView*)view;
 - (void)detach;
 - (NSString*)errorText;
@@ -90,7 +91,7 @@ static NSString* MVString (const char* utf8)
 - (NSString*)statusText;
 @end
 
-@implementation MugenVis004Renderer
+@implementation MugenVis005Renderer
 {
 	MugenVisualizer* _plugin; // não é dono: o EditorView mantém o plugin vivo
 	id<MTLDevice> _device;
@@ -119,6 +120,7 @@ static NSString* MVString (const char* utf8)
 	float _accentPulse;
 	long _lastGridBeat;
 	double _lastPulseTime;
+	uint32_t _midiSeq;
 	float _bassPhase;
 	BOOL _active;
 	BOOL _syncRunning;
@@ -147,6 +149,7 @@ static NSString* MVString (const char* utf8)
 	_accentPulse = 0.f;
 	_lastGridBeat = LONG_MIN;
 	_lastPulseTime = -10.0;
+	_midiSeq = 0;
 	_bassPhase = 0.f;
 	_active = NO;
 	_syncRunning = NO;
@@ -167,6 +170,8 @@ static NSString* MVString (const char* utf8)
 		plugin->fetchVisualFrame (_frame);
 		_lastBeatCount = _frame.beatCount;
 		_lastAccentCount = _frame.accentCount;
+		float v = 0.f;
+		plugin->uiMidiPulse (_midiSeq, v); // ignorar notas antigas
 	}
 
 	if (!_device)
@@ -247,6 +252,8 @@ static NSString* MVString (const char* utf8)
 			                                  pr * 100.0f];
 	}
 	NSString* scene = MVString (Mugen::kSceneNames[std::clamp (_scene, 0, Mugen::kNumScenes - 1)]);
+	if (_scene == kSceneInk)
+		scene = [scene stringByAppendingString:@" (desenha com o rato ou caneta)"];
 	if (_syncRunning && _frame.hostTempo > 0.0)
 		return [NSString stringWithFormat:@"%@  ·  %.0f BPM (DAW)", scene, _frame.hostTempo];
 	if (_frame.bpmEstimate > 0.f)
@@ -415,6 +422,11 @@ static NSString* MVString (const char* utf8)
 			newPulse = std::max (newPulse, 0.5f + 0.5f * _frame.beatStrength);
 	}
 
+	// notas MIDI também dão pulsos (força = velocity)
+	float midiVel = 0.f;
+	if (_plugin->uiMidiPulse (_midiSeq, midiVel))
+		newPulse = std::max (newPulse, 0.4f + 0.6f * midiVel);
+
 	// Modo seguro: no máximo ~3 pulsos por segundo, mais fracos e com subida suave
 	if (newPulse > 0.f)
 	{
@@ -535,6 +547,11 @@ static NSString* MVString (const char* utf8)
 	U[kUGrain] = P (Mugen::kParamGrain);
 	U[kUFrame] = (float)(_frameCounter % 997u);
 
+	// pincel: pontos desenhados com o rato/caneta (partilhados com o Palco)
+	float K[MugenVisualizer::kMaxInkPoints * 4];
+	std::memset (K, 0, sizeof (K));
+	U[kUInkCount] = (float)_plugin->uiInkSnapshot (K, MugenVisualizer::kMaxInkPoints);
+
 	// Paleta Personalizada: 4 cores do editor (0xRRGGBB → 0..1)
 	float C[Mugen::kNumCustomColors * 4];
 	for (int k = 0; k < Mugen::kNumCustomColors; ++k)
@@ -565,6 +582,7 @@ static NSString* MVString (const char* utf8)
 	[e1 setFragmentBytes:_frame.bandsPeak length:sizeof (_frame.bandsPeak) atIndex:3];
 	[e1 setFragmentBytes:_ripples length:sizeof (_ripples) atIndex:4];
 	[e1 setFragmentBytes:C length:sizeof (C) atIndex:5];
+	[e1 setFragmentBytes:K length:sizeof (K) atIndex:6];
 	[e1 drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
 	[e1 endEncoding];
 
@@ -626,12 +644,64 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 }
 
 // =============================================================================
-#pragma mark - Janela Palco (só visuais, para ecrã inteiro / projetor)
+#pragma mark - Tela: vista Metal onde se pode desenhar (rato, trackpad, caneta)
 // =============================================================================
-@interface MugenVis004StageView : MTKView
+@interface MugenVis005CanvasView : MTKView
+- (void)setInkPlugin:(MugenVisualizer*)plugin;
 @end
 
-@implementation MugenVis004StageView
+@implementation MugenVis005CanvasView
+{
+	MugenVisualizer* _inkPlugin; // não é dono
+}
+
+- (void)setInkPlugin:(MugenVisualizer*)plugin
+{
+	_inkPlugin = plugin;
+}
+
+- (BOOL)acceptsFirstMouse:(NSEvent*)event { return YES; }
+
+// cursor em cruz por cima dos visuais
+- (void)resetCursorRects
+{
+	[self addCursorRect:self.bounds cursor:[NSCursor crosshairCursor]];
+}
+
+- (void)addInkFromEvent:(NSEvent*)event start:(BOOL)start
+{
+	if (!_inkPlugin)
+		return;
+	const NSRect b = self.bounds;
+	if (b.size.width < 1.0 || b.size.height < 1.0)
+		return;
+	const NSPoint loc = [self convertPoint:event.locationInWindow fromView:nil];
+	// rato normal = 1; trackpad Force Touch e tablets dão a pressão real
+	float pressure = event.pressure;
+	if (pressure <= 0.f)
+		pressure = 1.f;
+	_inkPlugin->uiInkPoint ((float)(loc.x / b.size.width), (float)(1.0 - loc.y / b.size.height), pressure, start);
+}
+
+- (void)mouseDown:(NSEvent*)event
+{
+	[self addInkFromEvent:event start:YES];
+}
+
+- (void)mouseDragged:(NSEvent*)event
+{
+	[self addInkFromEvent:event start:NO];
+}
+
+@end
+
+// =============================================================================
+#pragma mark - Janela Palco (só visuais, para ecrã inteiro / projetor)
+// =============================================================================
+@interface MugenVis005StageView : MugenVis005CanvasView
+@end
+
+@implementation MugenVis005StageView
 
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)event { return YES; }
@@ -689,17 +759,17 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 @end
 
 //------------------------------------------------------------------------------
-@interface MugenVis004Stage : NSObject <NSWindowDelegate>
+@interface MugenVis005Stage : NSObject <NSWindowDelegate>
 - (instancetype)initWithPlugin:(MugenVisualizer*)plugin onClose:(void (^)(void))onClose;
 - (void)show;
 - (void)close;
 @end
 
-@implementation MugenVis004Stage
+@implementation MugenVis005Stage
 {
 	NSWindow* _window;
-	MugenVis004StageView* _view;
-	MugenVis004Renderer* _renderer;
+	MugenVis005StageView* _view;
+	MugenVis005Renderer* _renderer;
 	void (^_onClose) (void);
 	BOOL _closed;
 }
@@ -726,9 +796,10 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 	_window.acceptsMouseMovedEvents = YES;
 	_window.delegate = self;
 
-	_view = [[MugenVis004StageView alloc] initWithFrame:frame device:MTLCreateSystemDefaultDevice ()];
+	_view = [[MugenVis005StageView alloc] initWithFrame:frame device:MTLCreateSystemDefaultDevice ()];
 	MVConfigureMetalView (_view, 60);
-	_renderer = [[MugenVis004Renderer alloc] initWithPlugin:plugin view:_view];
+	[_view setInkPlugin:plugin];
+	_renderer = [[MugenVis005Renderer alloc] initWithPlugin:plugin view:_view];
 	_view.delegate = _renderer;
 	_window.contentView = _view;
 	[_window center];
@@ -747,6 +818,7 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 		return;
 	_closed = YES;
 	[_view stopCursorTimer];
+	[_view setInkPlugin:nullptr];
 	_view.paused = YES;
 	_view.delegate = nil;
 	[_renderer detach];
@@ -756,7 +828,7 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // Fechar a partir do plugin (editor fechado, plugin removido)
 - (void)close
 {
-	MugenVis004Stage* keepAlive = self; // garante que o objeto vive até ao fim deste método
+	MugenVis005Stage* keepAlive = self; // garante que o objeto vive até ao fim deste método
 	_onClose = nil;
 	[keepAlive teardown];
 	[_window orderOut:nil];
@@ -766,7 +838,7 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // O utilizador fechou a janela
 - (void)windowWillClose:(NSNotification*)notification
 {
-	MugenVis004Stage* keepAlive = self;
+	MugenVis005Stage* keepAlive = self;
 	[keepAlive teardown];
 	void (^cb) (void) = _onClose;
 	_onClose = nil;
@@ -779,11 +851,11 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // =============================================================================
 #pragma mark - Slider com duplo-clique para repor
 // =============================================================================
-@interface MugenVis004Slider : NSSlider
+@interface MugenVis005Slider : NSSlider
 @property (nonatomic) double defaultValue;
 @end
 
-@implementation MugenVis004Slider
+@implementation MugenVis005Slider
 
 - (void)mouseDown:(NSEvent*)event
 {
@@ -801,17 +873,17 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // =============================================================================
 #pragma mark - Vista principal (visuais + painel de controlos)
 // =============================================================================
-@interface MugenVis004MainView : NSView <NSMenuDelegate>
+@interface MugenVis005MainView : NSView <NSMenuDelegate>
 - (instancetype)initWithFrame:(NSRect)frame plugin:(MugenVisualizer*)plugin;
 - (void)detach;
 @end
 
-@implementation MugenVis004MainView
+@implementation MugenVis005MainView
 {
 	MugenVisualizer* _plugin;
-	MTKView* _mtk;
-	MugenVis004Renderer* _renderer;
-	MugenVis004Stage* _stage;
+	MugenVis005CanvasView* _mtk;
+	MugenVis005Renderer* _renderer;
+	MugenVis005Stage* _stage;
 	NSView* _panel;
 	NSTextField* _title;
 	NSTextField* _credit;
@@ -863,11 +935,12 @@ static const CGFloat kCellMinW = 112.0;
 
 	// --- área dos visuais ----------------------------------------------------
 	id<MTLDevice> device = MTLCreateSystemDefaultDevice ();
-	_mtk = [[MTKView alloc] initWithFrame:NSZeroRect device:device];
+	_mtk = [[MugenVis005CanvasView alloc] initWithFrame:NSZeroRect device:device];
+	[_mtk setInkPlugin:plugin];
 	MVConfigureMetalView (_mtk, 60);
 	[self addSubview:_mtk];
 
-	_renderer = [[MugenVis004Renderer alloc] initWithPlugin:plugin view:_mtk];
+	_renderer = [[MugenVis005Renderer alloc] initWithPlugin:plugin view:_mtk];
 	_mtk.delegate = _renderer;
 
 	_info = [self makeLabel:@"" size:11 weight:NSFontWeightMedium];
@@ -1016,7 +1089,7 @@ static const CGFloat kCellMinW = 112.0;
 		}
 		else
 		{
-			MugenVis004Slider* slider = [[MugenVis004Slider alloc] initWithFrame:NSZeroRect];
+			MugenVis005Slider* slider = [[MugenVis005Slider alloc] initWithFrame:NSZeroRect];
 			slider.minValue = 0.0;
 			slider.maxValue = 1.0;
 			slider.doubleValue = spec.defaultNorm;
@@ -1118,6 +1191,7 @@ static const CGFloat kCellMinW = 112.0;
 	}
 	[_editing removeAllIndexes];
 
+	[_mtk setInkPlugin:nullptr];
 	_mtk.paused = YES;
 	_mtk.delegate = nil;
 	[_renderer detach];
@@ -1423,13 +1497,13 @@ static bool MVWriteFile (NSString* path, const std::string& text)
 	if (!_plugin)
 		return;
 
-	__weak MugenVis004MainView* weakSelf = self;
-	_stage = [[MugenVis004Stage alloc] initWithPlugin:_plugin
+	__weak MugenVis005MainView* weakSelf = self;
+	_stage = [[MugenVis005Stage alloc] initWithPlugin:_plugin
 	                                         onClose:^{
 		                                         // largar o Palco só no próximo ciclo, depois de o
 		                                         // macOS terminar de fechar a janela
 		                                         dispatch_async (dispatch_get_main_queue (), ^{
-			                                         MugenVis004MainView* strongSelf = weakSelf;
+			                                         MugenVis005MainView* strongSelf = weakSelf;
 			                                         if (strongSelf)
 				                                         [strongSelf stageDidClose];
 		                                         });
@@ -1450,7 +1524,7 @@ static bool MVWriteFile (NSString* path, const std::string& text)
 {
 	if (!_stage)
 		return;
-	MugenVis004Stage* s = _stage;
+	MugenVis005Stage* s = _stage;
 	_stage = nil;
 	[s close];
 	_stageButton.title = @"Abrir Palco";
@@ -1566,7 +1640,7 @@ static bool MVWriteFile (NSString* path, const std::string& text)
 		[self updateLabelAt:idx];
 }
 
-- (void)sliderChanged:(MugenVis004Slider*)slider
+- (void)sliderChanged:(MugenVis005Slider*)slider
 {
 	if (!_plugin)
 		return;
@@ -1733,7 +1807,7 @@ public:
 
 		NSView* parentView = (__bridge NSView*)parent;
 		const NSRect frame = NSMakeRect (0, 0, rect.getWidth (), rect.getHeight ());
-		MugenVis004MainView* view = [[MugenVis004MainView alloc] initWithFrame:frame plugin:plugin];
+		MugenVis005MainView* view = [[MugenVis005MainView alloc] initWithFrame:frame plugin:plugin];
 		[parentView addSubview:view];
 		nativeView = (void*)CFBridgingRetain (view);
 
@@ -1753,7 +1827,7 @@ public:
 		EditorView::onSize (newSize);
 		if (nativeView)
 		{
-			MugenVis004MainView* view = (__bridge MugenVis004MainView*)nativeView;
+			MugenVis005MainView* view = (__bridge MugenVis005MainView*)nativeView;
 			[view setFrame:NSMakeRect (0, 0, newSize->getWidth (), newSize->getHeight ())];
 		}
 		return Steinberg::kResultTrue;
@@ -1777,14 +1851,14 @@ private:
 	{
 		if (!nativeView)
 			return;
-		MugenVis004MainView* view = (MugenVis004MainView*)CFBridgingRelease (nativeView);
+		MugenVis005MainView* view = (MugenVis005MainView*)CFBridgingRelease (nativeView);
 		nativeView = nullptr;
 		[view detach];
 		[view removeFromSuperview];
 	}
 
 	MugenVisualizer* plugin;
-	void* nativeView = nullptr; // MugenVis004MainView retido manualmente
+	void* nativeView = nullptr; // MugenVis005MainView retido manualmente
 };
 
 //------------------------------------------------------------------------------

@@ -9,6 +9,7 @@
 #include "pluginterfaces/base/ibstream.h"
 #include "pluginterfaces/vst/ivstparameterchanges.h"
 #include "pluginterfaces/vst/ivstprocesscontext.h"
+#include "pluginterfaces/vst/ivstevents.h"
 #include "public.sdk/source/vst/utility/stringconvert.h"
 #include "public.sdk/source/vst/vstparameters.h"
 
@@ -28,9 +29,9 @@ namespace {
 constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
 // Versões do estado guardado no projeto:
 //   1 = 0.0.1   2 = 0.0.2 (mais cenas)   3 = 0.0.3 (mais paletas + cores personalizadas)
-//   4 = 0.0.4 (memórias A–H)
+//   4 = 0.0.4 (memórias A–H)   5 = 0.0.5 (10 cenas, Notas MIDI)
 // Projetos antigos são convertidos ao abrir.
-constexpr int32 kStateVersion = 4;
+constexpr int32 kStateVersion = 5;
 constexpr int32 kColorsMagic = 0x4D474331;   // 'MGC1'
 constexpr int32 kMemoriesMagic = 0x4D474D31; // 'MGM1'
 constexpr int32 kMaxLookText = 64 * 1024;
@@ -120,6 +121,8 @@ tresult PLUGIN_API MugenVisualizer::initialize (FUnknown* context)
 	// Entrada e saída estéreo (também aceita mono, ver setBusArrangements)
 	addAudioInput (STR16 ("Stereo In"), SpeakerArr::kStereo);
 	addAudioOutput (STR16 ("Stereo Out"), SpeakerArr::kStereo);
+	// Entrada MIDI: notas mudam cenas/memórias e geram pulsos
+	addEventInput (STR16 ("MIDI In"), 16);
 
 	for (int i = 0; i < static_cast<int> (kNumParams); ++i)
 		parameters.addParameter (new MugenParameter (paramSpec (static_cast<ParamId> (i))));
@@ -242,6 +245,9 @@ tresult PLUGIN_API MugenVisualizer::process (ProcessData& data)
 		}
 	}
 	applyAudioParams ();
+
+	// 1b) notas MIDI
+	handleMidiEvents (data.inputEvents);
 
 	// 2) áudio
 	if (data.numSamples <= 0 || data.numInputs == 0 || data.numOutputs == 0)
@@ -371,6 +377,9 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 			// 0.0.1 tinha 5 cenas: manter a mesma cena com a lista nova de 7
 			if (version < 2 && id == kParamScene)
 				value = indexToNorm (normToIndex (value, kNumScenesV001), kNumScenes);
+			// da 0.0.2 à 0.0.4 havia 7 cenas: manter a mesma com a lista nova de 10
+			else if (version < 5 && id == kParamScene)
+				value = indexToNorm (normToIndex (value, kNumScenesV004), kNumScenes);
 			// até à 0.0.2 havia 4 paletas: manter a mesma com a lista nova de 5
 			if (version < 3 && id == kParamPalette)
 				value = indexToNorm (normToIndex (value, kNumPalettesV002), kNumPalettes);
@@ -725,6 +734,30 @@ void MugenVisualizer::uiRecallMemory (int slot)
 
 void MugenVisualizer::uiPollAutomation ()
 {
+	// notas MIDI → cena
+	const uint32_t sseq = pendingSceneSeq.load (std::memory_order_acquire);
+	if (sseq != handledSceneSeq)
+	{
+		handledSceneSeq = sseq;
+		const int cmd = pendingSceneCmd.load (std::memory_order_relaxed);
+		const int current = normToIndex (uiParam (kParamScene), kNumScenes);
+		if (cmd == 100)
+			uiSetSceneMorph ((current + kNumScenes - 1) % kNumScenes);
+		else if (cmd == 101)
+			uiSetSceneMorph ((current + 1) % kNumScenes);
+		else
+			uiSetSceneMorph (cmd);
+	}
+	// notas MIDI → memória
+	const uint32_t mseq = pendingMidiMemorySeq.load (std::memory_order_acquire);
+	if (mseq != handledMidiMemorySeq)
+	{
+		handledMidiMemorySeq = mseq;
+		const int slot = pendingMidiMemory.load (std::memory_order_relaxed);
+		if (memoryFilled (slot))
+			uiRecallMemory (slot);
+	}
+
 	const uint32_t seq = pendingSeq.load (std::memory_order_acquire);
 	if (seq == handledSeq)
 		return;
@@ -744,6 +777,126 @@ void MugenVisualizer::uiPollAutomation ()
 		look = memories[idx - 1];
 	}
 	uiApplyLook (look, true, std::string ("Memória ") + kMemoryNames[idx]);
+}
+
+//==============================================================================
+//  NOTAS MIDI
+//    Cenas:     Dó=Túnel  Dó#=Nébula  Ré=Grelha  Ré#=Órbita  Mi=Onda  Fá=Maré
+//               Fá#=Vitral  Sol=Raiz  Sol#=Pólen  Lá=Tinta
+//               Lá#=cena anterior  Si=cena seguinte   (em qualquer oitava)
+//    Memórias:  Dó..Sol (8 notas: Dó Dó# Ré Ré# Mi Fá Fá# Sol) = A..H
+//    Em todos os modos (menos Off) cada nota dá um pulso com a sua velocity.
+//==============================================================================
+void MugenVisualizer::handleMidiEvents (IEventList* events)
+{
+	if (!events)
+		return;
+	const int mode = normToIndex (audioParams[kParamMidiMode].load (std::memory_order_relaxed), kNumMidiModes);
+	if (mode == kMidiOff)
+		return;
+
+	const int32 count = events->getEventCount ();
+	for (int32 i = 0; i < count; ++i)
+	{
+		Event e {};
+		if (events->getEvent (i, e) != kResultOk || e.type != Event::kNoteOnEvent)
+			continue;
+		if (e.noteOn.velocity <= 0.f)
+			continue; // velocity 0 = note off em alguns teclados
+		const int pc = ((e.noteOn.pitch % 12) + 12) % 12;
+
+		midiPulseVelocity.store (std::clamp (e.noteOn.velocity, 0.f, 1.f), std::memory_order_relaxed);
+		midiPulseSeq.fetch_add (1, std::memory_order_release);
+
+		if (mode == kMidiScenes)
+		{
+			int cmd = -1;
+			if (pc < kNumScenes)
+				cmd = pc;
+			else if (pc == 10)
+				cmd = 100;
+			else if (pc == 11)
+				cmd = 101;
+			if (cmd >= 0)
+			{
+				pendingSceneCmd.store (cmd, std::memory_order_relaxed);
+				pendingSceneSeq.fetch_add (1, std::memory_order_release);
+			}
+		}
+		else if (mode == kMidiMemories && pc < kNumMemories)
+		{
+			pendingMidiMemory.store (pc, std::memory_order_relaxed);
+			pendingMidiMemorySeq.fetch_add (1, std::memory_order_release);
+		}
+	}
+}
+
+bool MugenVisualizer::uiMidiPulse (uint32_t& lastSeq, float& velocity) const
+{
+	const uint32_t seq = midiPulseSeq.load (std::memory_order_acquire);
+	if (seq == lastSeq)
+		return false;
+	lastSeq = seq;
+	velocity = midiPulseVelocity.load (std::memory_order_relaxed);
+	return true;
+}
+
+void MugenVisualizer::uiSetSceneMorph (int scene)
+{
+	scene = std::clamp (scene, 0, kNumScenes - 1);
+	const double target = indexToNorm (scene, kNumScenes);
+	if (std::fabs (uiParam (kParamScene) - target) < 1.0e-9)
+		return;
+	const double seconds = transitionSeconds ();
+	if (seconds > 0.0)
+	{
+		for (int i = 0; i < static_cast<int> (kNumParams); ++i)
+			morphFrom[i] = uiDisplayParam (static_cast<ParamId> (i));
+		for (int k = 0; k < kNumCustomColors; ++k)
+			morphFromColors[k] = uiDisplayColor (k);
+	}
+	setParamFromUI (kParamScene, target);
+	morphLabel = std::string ("Cena ") + kSceneNames[scene];
+	morphActive = seconds > 0.0;
+	morphStart = clockSeconds ();
+	morphDuration = seconds;
+}
+
+//==============================================================================
+//  PINCEL
+//==============================================================================
+void MugenVisualizer::uiInkPoint (float x, float y, float pressure, bool start)
+{
+	InkPoint& pt = inkPoints[inkHead];
+	pt.x = std::clamp (x, 0.f, 1.f);
+	pt.y = std::clamp (y, 0.f, 1.f);
+	pt.pressure = std::clamp (pressure, 0.05f, 1.f);
+	pt.time = clockSeconds ();
+	pt.start = start;
+	inkHead = (inkHead + 1) % kMaxInkPoints;
+	inkCount = std::min (inkCount + 1, static_cast<int> (kMaxInkPoints));
+}
+
+int MugenVisualizer::uiInkSnapshot (float* out4, int maxPoints) const
+{
+	if (!out4 || maxPoints <= 0)
+		return 0;
+	const double now = clockSeconds ();
+	const int n = std::min (inkCount, maxPoints);
+	// só interessa se houver algum ponto recente (o rasto fica no feedback)
+	bool anyFresh = false;
+	for (int i = 0; i < n; ++i)
+	{
+		const InkPoint& pt = inkPoints[(inkHead - n + i + kMaxInkPoints) % kMaxInkPoints];
+		const double age = now - pt.time;
+		out4[i * 4 + 0] = pt.x;
+		out4[i * 4 + 1] = pt.y;
+		out4[i * 4 + 2] = static_cast<float> (std::clamp (age, 0.0, 999.0));
+		out4[i * 4 + 3] = pt.start ? -pt.pressure : pt.pressure;
+		if (age < 0.4)
+			anyFresh = true;
+	}
+	return anyFresh ? n : 0;
 }
 
 //------------------------------------------------------------------------------

@@ -12,7 +12,7 @@
 namespace Mugen {
 
 const char* const kSceneNames[kNumScenes] = {
-	"Túnel", "Nébula", "Grelha", "Órbita", "Onda", "Maré", "Vitral"
+	"Túnel", "Nébula", "Grelha", "Órbita", "Onda", "Maré", "Vitral", "Raiz", "Pólen", "Tinta"
 };
 
 const char* const kPaletteNames[kNumPalettes] = {
@@ -29,6 +29,10 @@ const char* const kMemoryNames[kNumMemoryItems] = {
 
 const char* const kTransitionNames[kNumTransitions] = {
 	"Corte", "1 tempo", "2 tempos", "1 compasso", "2 compassos", "4 compassos", "8 compassos"
+};
+
+const char* const kMidiModeNames[kNumMidiModes] = {
+	"Off", "Cenas", "Memórias", "Só pulsos"
 };
 
 const TransitionLength kTransitionLengths[kNumTransitions] = {
@@ -82,6 +86,7 @@ static const ParamSpec kSpecs[kNumParams] = {
 	{ kParamGrain,       "Grão",                "Grão",        ParamKind::Percent, 0.0,  0, nullptr,          0.0,   1.0,  true },
 	{ kParamMemory,      "Memória",             "Memória",     ParamKind::List,    0.0,  kNumMemoryItems, kMemoryNames, 0.0, 0.0, true },
 	{ kParamTransition,  "Transição",           "Transição",   ParamKind::List,    indexToNormStatic (3, kNumTransitions), kNumTransitions, kTransitionNames, 0.0, 0.0, true },
+	{ kParamMidiMode,    "Notas MIDI",          "Notas MIDI",  ParamKind::List,    indexToNormStatic (1, kNumMidiModes), kNumMidiModes, kMidiModeNames, 0.0, 0.0, true },
 };
 
 //------------------------------------------------------------------------------
@@ -96,6 +101,7 @@ bool paramInLook (ParamId id)
 		case kParamSafeMode:
 		case kParamMemory:
 		case kParamTransition:
+		case kParamMidiMode:
 		case kNumParams:
 			return false;
 		default:
@@ -129,6 +135,7 @@ const char* paramKey (ParamId id)
 		case kParamGrain: return "grain";
 		case kParamMemory: return "memory";
 		case kParamTransition: return "transition";
+		case kParamMidiMode: return "midimode";
 		case kNumParams: break;
 	}
 	return "";

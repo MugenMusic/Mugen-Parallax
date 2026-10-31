@@ -102,8 +102,23 @@ public:
 	void uiRecallMemory (int slot);
 
 	// Chamar regularmente na thread principal: aplica mudanças da Memória
-	// vindas da automação da DAW.
+	// vindas da automação da DAW e as notas MIDI (cenas/memórias).
 	void uiPollAutomation ();
+
+	// Muda de cena com a transição escolhida (usado pelas notas MIDI)
+	void uiSetSceneMorph (int scene);
+
+	// ---- Notas MIDI → pulsos (velocity 0..1) ---------------------------------
+	// Devolve true se houve uma nota nova desde 'lastSeq' (e atualiza-o).
+	bool uiMidiPulse (uint32_t& lastSeq, float& velocity) const;
+
+	// ---- Pincel: desenho com rato / trackpad / caneta (thread principal) -----
+	// x, y em 0..1 (0,0 = canto superior esquerdo); start = início de traço
+	void uiInkPoint (float x, float y, float pressure, bool start);
+	// Copia os pontos (do mais antigo ao mais recente) como 4 floats cada:
+	// x, y, idade em segundos, pressão (negativa = início de traço).
+	int uiInkSnapshot (float* out4, int maxPoints) const;
+	static constexpr int kMaxInkPoints = 64;
 
 private:
 	template <typename SampleType>
@@ -146,7 +161,29 @@ private:
 	uint32_t morphFromColors[kNumCustomColors] {};
 	std::string morphLabel;
 
+	// Notas MIDI: process() avisa, a thread principal aplica
+	std::atomic<int> pendingSceneCmd {0};      // 0..9 cena, 100 anterior, 101 seguinte
+	std::atomic<uint32_t> pendingSceneSeq {0};
+	uint32_t handledSceneSeq = 0;
+	std::atomic<int> pendingMidiMemory {0};
+	std::atomic<uint32_t> pendingMidiMemorySeq {0};
+	uint32_t handledMidiMemorySeq = 0;
+	std::atomic<uint32_t> midiPulseSeq {0};
+	std::atomic<float> midiPulseVelocity {0.f};
+
+	// Pincel (só thread principal)
+	struct InkPoint
+	{
+		float x = 0.f, y = 0.f, pressure = 0.f;
+		double time = -1.0e9;
+		bool start = true;
+	};
+	InkPoint inkPoints[kMaxInkPoints];
+	int inkHead = 0;   // próxima posição a escrever
+	int inkCount = 0;
+
 	double transitionSeconds () const;
+	void handleMidiEvents (Steinberg::Vst::IEventList* events);
 	void setParamFromUI (ParamId id, double value);
 	void markDirty ();
 };

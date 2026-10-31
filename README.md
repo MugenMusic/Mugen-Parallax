@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.4** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.5** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -34,6 +34,28 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 5. **Onda** — osciloscópio com rastos
 6. **Maré** — superfície de água vista de cima; cada beat é uma pedra que lança ondas
 7. **Vitral** — vidro colorido em células; cada célula acende com a sua frequência
+8. **Raiz** — raízes que crescem do centro; cada raiz ouve uma zona do espetro, os graves engrossam-nas, os beats mandam "seiva" de luz para as pontas e cada acento faz nascer um sistema novo
+9. **Pólen** — milhares de grãos levados pelo vento; os médios juntam-nos em nuvens, os agudos fazem-nos cintilar, os beats sopram-nos para fora
+10. **Tinta** — um pincel invisível pinta ao ritmo; os graves alargam o traço e os beats salpicam tinta. Com Feedback alto a tinta fica no "papel"
+
+### Pincel (desenhar)
+
+Em **qualquer cena**, clica e arrasta sobre os visuais (no plugin ou no Palco) para desenhar. Funciona com rato, trackpad e caneta/tablet — a **pressão** da caneta (ou do trackpad Force Touch) muda a espessura, e os graves fazem o traço respirar. Os traços ficam no feedback: com **Feedback** alto duram muito, com baixo desaparecem depressa. A Simetria espelha o que desenhas.
+
+### Notas MIDI
+
+O plugin tem uma entrada MIDI. O controlo **Notas MIDI** escolhe o que as notas fazem:
+
+| Modo | O que fazem as notas (em qualquer oitava) |
+|---|---|
+| Off | nada |
+| Cenas | Dó=Túnel · Dó#=Nébula · Ré=Grelha · Ré#=Órbita · Mi=Onda · Fá=Maré · Fá#=Vitral · Sol=Raiz · Sol#=Pólen · Lá=Tinta · **Lá#=cena anterior** · **Si=cena seguinte** |
+| Memórias | Dó, Dó#, Ré, Ré#, Mi, Fá, Fá#, Sol = memórias A…H (memórias vazias são ignoradas) |
+| Só pulsos | as notas só dão pulsos |
+
+Em todos os modos (menos Off) cada nota dá também um **pulso** com a força da velocity. As mudanças de cena usam a **Transição** escolhida.
+
+**Ableton:** cria uma pista MIDI; em "MIDI To" escolhe a pista onde está o Mugen Visualizer e, por baixo, "Mugen Visualizer". **Bitwig:** numa pista de instrumento/nota, envia as notas para a pista do plugin (Note Receiver) ou põe o plugin depois de um clip de notas.
 
 Em cada **acento forte** a cena muda de estrutura: o Túnel muda o número de pétalas e lança uma onda de choque, a Nébula salta para outra zona, a Grelha muda de densidade, a Órbita muda o número de barras, a Onda ganha cópias e o Vitral corta o vidro de outra forma.
 
@@ -87,11 +109,11 @@ Todos os controlos são automatizáveis na DAW. **Duplo-clique** ou **Alt + cliq
   - Letras brancas = memória com look; cinzentas = vazia; botão aceso = memória atual.
 - **Transição** (controlo no painel): Corte, 1 tempo, 2 tempos, 1, 2, 4 ou 8 compassos. Segue o tempo da DAW (ou o BPM estimado, ou 120). Durante a transição as **cenas e paletas fundem-se** e as lentes trocam suavemente; o canto mostra "Transição → …  %".
 - **Automação**: na DAW aparece o parâmetro **Memória** (Manual, A…H). Desenha-o no arranjo para mudar de look nas secções da música. "Manual" não muda nada.
-- **Biblioteca** (menu): 8 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
+- **Biblioteca** (menu): 12 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
   `~/Library/Application Support/Mugen/Mugen Visualizer/Presets/` (formato `.mvpreset`, texto simples — podes copiá-los para outro Mac). "Abrir pasta dos presets" abre-a no Finder.
-- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Osciloscópio Verde, Grelha no Lago, Jardim Mugen.
+- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Osciloscópio Verde, Grelha no Lago, Jardim Mugen, Raiz Profunda, Pólen Dourado, Caderno de Tinta, Mandala de Raízes.
 
-> Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena e Modo seguro.
+> Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena, Modo seguro e Notas MIDI.
 
 ### Janela Palco
 
@@ -144,6 +166,7 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.5** — cenas Raiz, Pólen e Tinta; pincel com rato/caneta (com pressão) em todas as cenas; entrada MIDI com modos Cenas, Memórias e Só pulsos; 4 presets Mugen novos. Projetos da 0.0.4 abrem com a mesma cena.
 - **0.0.4** — memórias A–H no projeto, parâmetro Memória automatizável, Transição em tempos/compassos com fusão de cenas e paletas, Biblioteca com 8 presets Mugen e presets do utilizador em disco.
 - **0.0.3** — 5 lentes fotográficas (Película, Fuga de luz, Bokeh, Dupla exposição, Reflexo), Grão, editor de paleta com 4 cores (paleta Personalizada). Projetos da 0.0.2 abrem com a mesma paleta.
 - **0.0.2** — sincronização com a DAW, acentos fortes, Modo seguro, janela Palco, cena automática, duplo-clique para repor, cenas Maré e Vitral. Projetos feitos com a 0.0.1 abrem com a mesma cena.
@@ -151,7 +174,6 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Próximas fases
 
-- 0.0.5 — cenas Raiz, Pólen e Tinta (com desenho), notas MIDI para mudar de cena
 - Depois — sidechain, Syphon, gravação de vídeo, versão Windows
 
 ---

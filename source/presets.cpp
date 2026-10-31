@@ -45,7 +45,7 @@ bool parseHexColor (const std::string& v, uint32_t& out)
 
 //------------------------------------------------------------------------------
 // Presets de fábrica. Os valores das listas são o número da opção:
-//   scene:    0 Túnel 1 Nébula 2 Grelha 3 Órbita 4 Onda 5 Maré 6 Vitral
+//   scene:    0 Túnel 1 Nébula 2 Grelha 3 Órbita 4 Onda 5 Maré 6 Vitral 7 Raiz 8 Pólen 9 Tinta
 //   palette:  0 Espectro 1 Mono 2 Neon 3 Térmico 4 Personalizada
 //   symmetry: 0 Off 1 "2" 2 "3" 3 "4" 4 "5" 5 "6" 6 "8" 7 "12"
 //   lens:     0 Nenhuma 1 Película 2 Fuga de luz 3 Bokeh 4 Dupla exposição 5 Reflexo
@@ -83,6 +83,19 @@ const FactoryEntry kFactory[] = {
 	  "scene=1\npalette=4\nsymmetry=4\nsmoothing=0.60\nfeedback=0.78\nzoom=0.60\nrotation=0.55\n"
 	  "warp=0.45\nglitch=0.00\nbeat=0.55\nhue=0.00\nbrightness=0.60\nlens=2\nlensamount=0.40\ngrain=0.20\n"
 	  "color1=#1E3B1A\ncolor2=#6FAF3B\ncolor3=#F2C14E\ncolor4=#F7EDD8\n" },
+	{ "Raiz Profunda",
+	  "scene=7\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.80\nzoom=0.53\nrotation=0.51\n"
+	  "warp=0.25\nglitch=0.00\nbeat=0.70\nhue=0.00\nbrightness=0.62\nlens=1\nlensamount=0.45\ngrain=0.35\n"
+	  "color1=#2A1708\ncolor2=#8C4A1E\ncolor3=#D9A441\ncolor4=#B8E07A\n" },
+	{ "Pólen Dourado",
+	  "scene=8\npalette=3\nsymmetry=0\nsmoothing=0.55\nfeedback=0.86\nzoom=0.54\nrotation=0.52\n"
+	  "warp=0.40\nglitch=0.00\nbeat=0.60\nhue=0.05\nbrightness=0.60\nlens=3\nlensamount=0.40\ngrain=0.15\n" },
+	{ "Caderno de Tinta",
+	  "scene=9\npalette=1\nsymmetry=0\nsmoothing=0.40\nfeedback=0.96\nzoom=0.50\nrotation=0.50\n"
+	  "warp=0.20\nglitch=0.00\nbeat=0.65\nhue=0.58\nbrightness=0.62\nlens=1\nlensamount=0.35\ngrain=0.40\n" },
+	{ "Mandala de Raízes",
+	  "scene=7\npalette=0\nsymmetry=6\nsmoothing=0.45\nfeedback=0.70\nzoom=0.58\nrotation=0.54\n"
+	  "warp=0.15\nglitch=0.05\nbeat=0.75\nhue=0.30\nbrightness=0.60\nlens=4\nlensamount=0.40\ngrain=0.10\n" },
 };
 
 constexpr int kNumFactory = static_cast<int> (sizeof (kFactory) / sizeof (kFactory[0]));

@@ -1,0 +1,184 @@
+// =============================================================================
+//  Mugen Visualizer — tabela de parâmetros
+// =============================================================================
+#include "params.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace Mugen {
+
+const char* const kSceneNames[kNumScenes] = {
+	"Túnel", "Nébula", "Grelha", "Órbita", "Onda"
+};
+
+const char* const kPaletteNames[kNumPalettes] = {
+	"Espectro", "Mono", "Neon", "Térmico"
+};
+
+const char* const kSymmetryNames[kNumSymmetries] = {
+	"Off", "2", "3", "4", "5", "6", "8", "12"
+};
+
+const int kSymmetrySegments[kNumSymmetries] = { 1, 2, 3, 4, 5, 6, 8, 12 };
+
+static const ParamSpec kSpecs[kNumParams] = {
+	// id                 nome completo          curto          tipo               def   n  itens            min    max   autom.
+	{ kParamBypass,      "Bypass",              "Bypass",      ParamKind::Toggle,  0.0,  0, nullptr,          0.0,   1.0,  true },
+	{ kParamScene,       "Cena",                "Cena",        ParamKind::List,    0.0,  kNumScenes, kSceneNames, 0.0, 0.0, true },
+	{ kParamPalette,     "Paleta",              "Paleta",      ParamKind::List,    0.0,  kNumPalettes, kPaletteNames, 0.0, 0.0, true },
+	{ kParamSymmetry,    "Simetria",            "Simetria",    ParamKind::List,    0.0,  kNumSymmetries, kSymmetryNames, 0.0, 0.0, true },
+	{ kParamSensitivity, "Sensibilidade",       "Sensib.",     ParamKind::Decibel, 0.5,  0, nullptr,        -24.0,  24.0,  true },
+	{ kParamSmoothing,   "Suavidade",           "Suavidade",   ParamKind::Percent, 0.45, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamFeedback,    "Feedback",            "Feedback",    ParamKind::Percent, 0.70, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamZoom,        "Zoom",                "Zoom",        ParamKind::Bipolar, 0.62, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamRotation,    "Rotação",             "Rotação",     ParamKind::Bipolar, 0.55, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamWarp,        "Distorção",           "Distorção",   ParamKind::Percent, 0.30, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamGlitch,      "Glitch",              "Glitch",      ParamKind::Percent, 0.20, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamBeatReact,   "Reação ao beat",      "Beat",        ParamKind::Percent, 0.60, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamHue,         "Matiz",               "Matiz",       ParamKind::Degrees, 0.0,  0, nullptr,          0.0, 360.0,  true },
+	{ kParamBrightness,  "Brilho",              "Brilho",      ParamKind::Percent, 0.60, 0, nullptr,          0.0,   1.0,  true },
+};
+
+//------------------------------------------------------------------------------
+const ParamSpec& paramSpec (ParamId id)
+{
+	if (static_cast<int> (id) < 0 || id >= kNumParams)
+		return kSpecs[0];
+	return kSpecs[id];
+}
+
+//------------------------------------------------------------------------------
+int paramStepCount (const ParamSpec& spec)
+{
+	switch (spec.kind)
+	{
+		case ParamKind::Toggle: return 1;
+		case ParamKind::List:   return std::max (1, spec.numItems - 1);
+		default:                return 0;
+	}
+}
+
+//------------------------------------------------------------------------------
+int normToIndex (double norm, int numItems)
+{
+	if (numItems <= 1)
+		return 0;
+	norm = std::clamp (norm, 0.0, 1.0);
+	// Igual à regra oficial do VST3: min(steps, floor(norm * (steps + 1)))
+	const int steps = numItems - 1;
+	return std::min (steps, static_cast<int> (norm * (steps + 1)));
+}
+
+double indexToNorm (int index, int numItems)
+{
+	if (numItems <= 1)
+		return 0.0;
+	index = std::clamp (index, 0, numItems - 1);
+	return static_cast<double> (index) / static_cast<double> (numItems - 1);
+}
+
+//------------------------------------------------------------------------------
+double normToPlain (const ParamSpec& spec, double norm)
+{
+	norm = std::clamp (norm, 0.0, 1.0);
+	switch (spec.kind)
+	{
+		case ParamKind::Toggle:  return norm >= 0.5 ? 1.0 : 0.0;
+		case ParamKind::List:    return normToIndex (norm, spec.numItems);
+		case ParamKind::Percent: return norm * 100.0;
+		case ParamKind::Bipolar: return (norm * 2.0 - 1.0) * 100.0;
+		case ParamKind::Decibel: return spec.minPlain + norm * (spec.maxPlain - spec.minPlain);
+		case ParamKind::Degrees: return norm * 360.0;
+	}
+	return norm;
+}
+
+double plainToNorm (const ParamSpec& spec, double plain)
+{
+	double n = 0.0;
+	switch (spec.kind)
+	{
+		case ParamKind::Toggle:  n = plain >= 0.5 ? 1.0 : 0.0; break;
+		case ParamKind::List:    n = indexToNorm (static_cast<int> (std::lround (plain)), spec.numItems); break;
+		case ParamKind::Percent: n = plain / 100.0; break;
+		case ParamKind::Bipolar: n = (plain / 100.0 + 1.0) * 0.5; break;
+		case ParamKind::Decibel:
+			n = (spec.maxPlain > spec.minPlain) ? (plain - spec.minPlain) / (spec.maxPlain - spec.minPlain) : 0.0;
+			break;
+		case ParamKind::Degrees: n = std::fmod (plain, 360.0) / 360.0; if (n < 0) n += 1.0; break;
+	}
+	return std::clamp (n, 0.0, 1.0);
+}
+
+//------------------------------------------------------------------------------
+void formatParam (const ParamSpec& spec, double norm, char* out, size_t size)
+{
+	if (!out || size == 0)
+		return;
+	const double plain = normToPlain (spec, norm);
+	switch (spec.kind)
+	{
+		case ParamKind::Toggle:
+			std::snprintf (out, size, "%s", plain > 0.5 ? "On" : "Off");
+			break;
+		case ParamKind::List:
+		{
+			const int idx = static_cast<int> (plain);
+			if (spec.items && idx >= 0 && idx < spec.numItems)
+				std::snprintf (out, size, "%s", spec.items[idx]);
+			else
+				std::snprintf (out, size, "%d", idx);
+			break;
+		}
+		case ParamKind::Percent:
+			std::snprintf (out, size, "%.0f %%", plain);
+			break;
+		case ParamKind::Bipolar:
+			std::snprintf (out, size, "%+.0f %%", plain);
+			break;
+		case ParamKind::Decibel:
+			std::snprintf (out, size, "%+.1f dB", plain);
+			break;
+		case ParamKind::Degrees:
+			std::snprintf (out, size, "%.0f°", plain);
+			break;
+	}
+}
+
+//------------------------------------------------------------------------------
+bool parseParam (const ParamSpec& spec, const char* text, double& normOut)
+{
+	if (!text)
+		return false;
+
+	// Listas: aceita o nome da opção (ex.: "Neon") ou o número
+	if (spec.kind == ParamKind::List && spec.items)
+	{
+		for (int i = 0; i < spec.numItems; ++i)
+		{
+			if (std::strcmp (text, spec.items[i]) == 0)
+			{
+				normOut = indexToNorm (i, spec.numItems);
+				return true;
+			}
+		}
+	}
+	if (spec.kind == ParamKind::Toggle)
+	{
+		if (std::strstr (text, "On") || std::strstr (text, "on"))  { normOut = 1.0; return true; }
+		if (std::strstr (text, "Off") || std::strstr (text, "off")) { normOut = 0.0; return true; }
+	}
+
+	char* end = nullptr;
+	const double v = std::strtod (text, &end);
+	if (end == text)
+		return false;
+	normOut = plainToNorm (spec, v);
+	return true;
+}
+
+} // namespace Mugen

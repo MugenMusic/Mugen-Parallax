@@ -1,0 +1,7 @@
+// Ficheiro GERADO automaticamente pelo CMake a partir de resource/visuals.metal
+// Não editar aqui — edita resource/visuals.metal.
+#pragma once
+
+static const char* const kMugenMetalShaderSource = R"MUGENMETAL(
+@MV_METAL_SOURCE@
+)MUGENMETAL";

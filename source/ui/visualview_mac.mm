@@ -1,19 +1,19 @@
 // =============================================================================
 //  Mugen Visualizer — interface gráfica para macOS (Cocoa + Metal)
-//  Made by Mugen — versão 0.0.2
+//  Made by Mugen — versão 0.0.3
 //
 //  Estrutura:
 //    MacVisualView (C++, IPlugView do VST3)
-//      └── MugenVis002MainView (NSView)
-//            ├── MTKView  ← desenhado pela GPU pelo MugenVis002Renderer
+//      └── MugenVis003MainView (NSView)
+//            ├── MTKView  ← desenhado pela GPU pelo MugenVis003Renderer
 //            ├── etiqueta de informação (cena / BPM / sem sinal)
 //            └── painel de controlos (menus, caixas, sliders, botão Palco)
 //
-//    MugenVis002Stage (janela "Palco")
-//      └── MugenVis002StageView (MTKView) ← o seu próprio renderer
+//    MugenVis003Stage (janela "Palco")
+//      └── MugenVis003StageView (MTKView) ← o seu próprio renderer
 //          Só visuais; F ou duplo-clique = ecrã inteiro; Esc sai.
 //
-//  Os nomes das classes Objective-C têm o prefixo "MugenVis002" (muda a cada
+//  Os nomes das classes Objective-C têm o prefixo "MugenVis003" (muda a cada
 //  versão) para nunca colidirem com outra versão ou outro plugin carregado.
 //  Compilado com ARC (-fobjc-arc).
 // =============================================================================
@@ -55,9 +55,12 @@ enum UniformIndex
 	kUZoom, kURotation, kUWarp, kUGlitch,
 	kUBeatReact, kUHue, kUBrightness, kUStereo,
 	kUBeatCount, kUBassPhase, kUActive, kUAccentSeed,
-	kUAccentPulse, kUSpin, kUSafe,
-	kUCount = 32
+	kUAccentPulse, kUSpin, kUSafe, kULens,
+	kULensAmount, kUGrain, kUFrame,
+	kUCount = 40
 };
+
+constexpr int kLensDoubleExposure = 4; // índice de "Dupla exposição" em kLensNames
 
 constexpr int kNumRipples = 8;
 
@@ -74,7 +77,7 @@ static NSString* MVString (const char* utf8)
 // =============================================================================
 #pragma mark - Renderer (GPU)
 // =============================================================================
-@interface MugenVis002Renderer : NSObject <MTKViewDelegate>
+@interface MugenVis003Renderer : NSObject <MTKViewDelegate>
 - (instancetype)initWithPlugin:(MugenVisualizer*)plugin view:(MTKView*)view;
 - (void)detach;
 - (NSString*)errorText;
@@ -82,7 +85,7 @@ static NSString* MVString (const char* utf8)
 - (NSString*)statusText;
 @end
 
-@implementation MugenVis002Renderer
+@implementation MugenVis003Renderer
 {
 	MugenVisualizer* _plugin; // não é dono: o EditorView mantém o plugin vivo
 	id<MTLDevice> _device;
@@ -92,6 +95,11 @@ static NSString* MVString (const char* utf8)
 	id<MTLSamplerState> _sampler;
 	id<MTLTexture> _texA; // frame anterior (lido)
 	id<MTLTexture> _texB; // frame novo (escrito)
+	id<MTLTexture> _ghost; // instante congelado para a Dupla exposição
+	BOOL _ghostWanted;     // capturar no próximo frame
+	int _lastLens;
+	uint32_t _pulseCount;
+	uint32_t _frameCounter;
 	NSUInteger _texWidth;
 	NSUInteger _texHeight;
 
@@ -140,6 +148,10 @@ static NSString* MVString (const char* utf8)
 	_scene = 0;
 	_rippleIndex = 0;
 	_rng = 0x9E3779B9u;
+	_ghostWanted = YES;
+	_lastLens = -1;
+	_pulseCount = 0;
+	_frameCounter = 0;
 	std::memset (_ripples, 0, sizeof (_ripples));
 	_texWidth = 0;
 	_texHeight = 0;
@@ -252,14 +264,21 @@ static NSString* MVString (const char* utf8)
 	td.storageMode = MTLStorageModePrivate;
 	_texA = [_device newTextureWithDescriptor:td];
 	_texB = [_device newTextureWithDescriptor:td];
+	_ghost = [_device newTextureWithDescriptor:td];
 	_texWidth = w;
 	_texHeight = h;
+	_ghostWanted = YES;
 
-	if (!_texA || !_texB)
+	if (!_texA || !_texB || !_ghost)
+	{
+		_texA = nil;
+		_texB = nil;
+		_ghost = nil;
 		return;
+	}
 
 	id<MTLCommandBuffer> cb = [_queue commandBuffer];
-	for (id<MTLTexture> tex in @[ _texA, _texB ])
+	for (id<MTLTexture> tex in @[ _texA, _texB, _ghost ])
 	{
 		MTLRenderPassDescriptor* rp = [MTLRenderPassDescriptor renderPassDescriptor];
 		rp.colorAttachments[0].texture = tex;
@@ -277,6 +296,7 @@ static NSString* MVString (const char* utf8)
 	// as texturas são recriadas no próximo frame com o tamanho novo
 	_texA = nil;
 	_texB = nil;
+	_ghost = nil;
 }
 
 // Quando o host deixa de enviar áudio, os valores apagam-se suavemente
@@ -316,7 +336,7 @@ static NSString* MVString (const char* utf8)
 	const NSUInteger w = (NSUInteger)std::max (1.0, std::floor (ds.width));
 	const NSUInteger h = (NSUInteger)std::max (1.0, std::floor (ds.height));
 	[self ensureTexturesWidth:w height:h];
-	if (!_texA || !_texB)
+	if (!_texA || !_texB || !_ghost)
 		return;
 
 	// --- tempo ---------------------------------------------------------------
@@ -389,6 +409,9 @@ static NSString* MVString (const char* utf8)
 	}
 	if (newPulse > 0.f)
 	{
+		++_pulseCount;
+		if ((_pulseCount % 8u) == 0u)
+			_ghostWanted = YES; // Dupla exposição: novo instante a cada 8 pulsos
 		_beatTarget = std::max (_beatTarget, safe ? newPulse * 0.5f : newPulse);
 		[self addRippleStrength:newPulse time:tsec aspect:aspect];
 	}
@@ -406,6 +429,7 @@ static NSString* MVString (const char* utf8)
 		{
 			_accentSeed = std::fmod (_accentSeed + 1.0f, 997.0f);
 			_accentPulse = 1.0f;
+			_ghostWanted = YES; // e em cada acento forte
 		}
 	}
 	_accentPulse *= std::exp (-dt * 1.6f);
@@ -464,6 +488,30 @@ static NSString* MVString (const char* utf8)
 	U[kUSpin] = spin;
 	U[kUSafe] = safe ? 1.0f : 0.0f;
 
+	const int lens = Mugen::normToIndex (P (Mugen::kParamLens), Mugen::kNumLenses);
+	if (lens != _lastLens)
+	{
+		if (lens == kLensDoubleExposure)
+			_ghostWanted = YES;
+		_lastLens = lens;
+	}
+	_frameCounter = (_frameCounter + 1u) % 100000u;
+	U[kULens] = (float)lens;
+	U[kULensAmount] = P (Mugen::kParamLensAmount);
+	U[kUGrain] = P (Mugen::kParamGrain);
+	U[kUFrame] = (float)(_frameCounter % 997u);
+
+	// Paleta Personalizada: 4 cores do editor (0xRRGGBB → 0..1)
+	float C[Mugen::kNumCustomColors * 4];
+	for (int k = 0; k < Mugen::kNumCustomColors; ++k)
+	{
+		const uint32_t rgb = _plugin->customColor (k);
+		C[k * 4 + 0] = (float)((rgb >> 16) & 0xFFu) / 255.0f;
+		C[k * 4 + 1] = (float)((rgb >> 8) & 0xFFu) / 255.0f;
+		C[k * 4 + 2] = (float)(rgb & 0xFFu) / 255.0f;
+		C[k * 4 + 3] = 1.0f;
+	}
+
 	id<MTLCommandBuffer> cb = [_queue commandBuffer];
 	cb.label = @"MugenVisualizer.frame";
 
@@ -482,8 +530,26 @@ static NSString* MVString (const char* utf8)
 	[e1 setFragmentBytes:_frame.waveform length:sizeof (_frame.waveform) atIndex:2];
 	[e1 setFragmentBytes:_frame.bandsPeak length:sizeof (_frame.bandsPeak) atIndex:3];
 	[e1 setFragmentBytes:_ripples length:sizeof (_ripples) atIndex:4];
+	[e1 setFragmentBytes:C length:sizeof (C) atIndex:5];
 	[e1 drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
 	[e1 endEncoding];
+
+	// --- Dupla exposição: congelar este instante (cópia GPU → GPU) ----------
+	if (lens == kLensDoubleExposure && _ghostWanted)
+	{
+		_ghostWanted = NO;
+		id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
+		[blit copyFromTexture:_texB
+		          sourceSlice:0
+		          sourceLevel:0
+		         sourceOrigin:MTLOriginMake (0, 0, 0)
+		           sourceSize:MTLSizeMake (w, h, 1)
+		            toTexture:_ghost
+		     destinationSlice:0
+		     destinationLevel:0
+		    destinationOrigin:MTLOriginMake (0, 0, 0)];
+		[blit endEncoding];
+	}
 
 	// --- passo 2: pós-processamento (texB → ecrã) ---------------------------
 	MTLRenderPassDescriptor* rp2 = view.currentRenderPassDescriptor;
@@ -494,8 +560,10 @@ static NSString* MVString (const char* utf8)
 		id<MTLRenderCommandEncoder> e2 = [cb renderCommandEncoderWithDescriptor:rp2];
 		[e2 setRenderPipelineState:_postPSO];
 		[e2 setFragmentTexture:_texB atIndex:0];
+		[e2 setFragmentTexture:_ghost atIndex:1];
 		[e2 setFragmentSamplerState:_sampler atIndex:0];
 		[e2 setFragmentBytes:U length:sizeof (U) atIndex:0];
+		[e2 setFragmentBytes:C length:sizeof (C) atIndex:1];
 		[e2 drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
 		[e2 endEncoding];
 		[cb presentDrawable:drawable];
@@ -526,10 +594,10 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // =============================================================================
 #pragma mark - Janela Palco (só visuais, para ecrã inteiro / projetor)
 // =============================================================================
-@interface MugenVis002StageView : MTKView
+@interface MugenVis003StageView : MTKView
 @end
 
-@implementation MugenVis002StageView
+@implementation MugenVis003StageView
 
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)event { return YES; }
@@ -587,17 +655,17 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 @end
 
 //------------------------------------------------------------------------------
-@interface MugenVis002Stage : NSObject <NSWindowDelegate>
+@interface MugenVis003Stage : NSObject <NSWindowDelegate>
 - (instancetype)initWithPlugin:(MugenVisualizer*)plugin onClose:(void (^)(void))onClose;
 - (void)show;
 - (void)close;
 @end
 
-@implementation MugenVis002Stage
+@implementation MugenVis003Stage
 {
 	NSWindow* _window;
-	MugenVis002StageView* _view;
-	MugenVis002Renderer* _renderer;
+	MugenVis003StageView* _view;
+	MugenVis003Renderer* _renderer;
 	void (^_onClose) (void);
 	BOOL _closed;
 }
@@ -624,9 +692,9 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 	_window.acceptsMouseMovedEvents = YES;
 	_window.delegate = self;
 
-	_view = [[MugenVis002StageView alloc] initWithFrame:frame device:MTLCreateSystemDefaultDevice ()];
+	_view = [[MugenVis003StageView alloc] initWithFrame:frame device:MTLCreateSystemDefaultDevice ()];
 	MVConfigureMetalView (_view, 60);
-	_renderer = [[MugenVis002Renderer alloc] initWithPlugin:plugin view:_view];
+	_renderer = [[MugenVis003Renderer alloc] initWithPlugin:plugin view:_view];
 	_view.delegate = _renderer;
 	_window.contentView = _view;
 	[_window center];
@@ -654,7 +722,7 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // Fechar a partir do plugin (editor fechado, plugin removido)
 - (void)close
 {
-	MugenVis002Stage* keepAlive = self; // garante que o objeto vive até ao fim deste método
+	MugenVis003Stage* keepAlive = self; // garante que o objeto vive até ao fim deste método
 	_onClose = nil;
 	[keepAlive teardown];
 	[_window orderOut:nil];
@@ -664,7 +732,7 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // O utilizador fechou a janela
 - (void)windowWillClose:(NSNotification*)notification
 {
-	MugenVis002Stage* keepAlive = self;
+	MugenVis003Stage* keepAlive = self;
 	[keepAlive teardown];
 	void (^cb) (void) = _onClose;
 	_onClose = nil;
@@ -677,11 +745,11 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // =============================================================================
 #pragma mark - Slider com duplo-clique para repor
 // =============================================================================
-@interface MugenVis002Slider : NSSlider
+@interface MugenVis003Slider : NSSlider
 @property (nonatomic) double defaultValue;
 @end
 
-@implementation MugenVis002Slider
+@implementation MugenVis003Slider
 
 - (void)mouseDown:(NSEvent*)event
 {
@@ -699,21 +767,24 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // =============================================================================
 #pragma mark - Vista principal (visuais + painel de controlos)
 // =============================================================================
-@interface MugenVis002MainView : NSView
+@interface MugenVis003MainView : NSView
 - (instancetype)initWithFrame:(NSRect)frame plugin:(MugenVisualizer*)plugin;
 - (void)detach;
 @end
 
-@implementation MugenVis002MainView
+@implementation MugenVis003MainView
 {
 	MugenVisualizer* _plugin;
 	MTKView* _mtk;
-	MugenVis002Renderer* _renderer;
-	MugenVis002Stage* _stage;
+	MugenVis003Renderer* _renderer;
+	MugenVis003Stage* _stage;
 	NSView* _panel;
 	NSTextField* _title;
 	NSTextField* _credit;
 	NSButton* _stageButton;
+	NSTextField* _colorsLabel;
+	NSMutableArray<NSColorWell*>* _wells;      // editor da paleta Personalizada
+	uint32_t _wellRGB[Mugen::kNumCustomColors];
 	NSTextField* _info;
 	NSTextField* _errorLabel;
 	NSMutableArray<NSControl*>* _controls;     // um por parâmetro visível
@@ -754,7 +825,7 @@ static const CGFloat kCellMinW = 112.0;
 	MVConfigureMetalView (_mtk, 60);
 	[self addSubview:_mtk];
 
-	_renderer = [[MugenVis002Renderer alloc] initWithPlugin:plugin view:_mtk];
+	_renderer = [[MugenVis003Renderer alloc] initWithPlugin:plugin view:_mtk];
 	_mtk.delegate = _renderer;
 
 	_info = [self makeLabel:@"" size:11 weight:NSFontWeightMedium];
@@ -794,6 +865,24 @@ static const CGFloat kCellMinW = 112.0;
 	_stageButton.toolTip = @"Janela só com os visuais, para ecrã inteiro ou projetor";
 	[_panel addSubview:_stageButton];
 
+	// --- editor de paleta: 4 cores ------------------------------------------
+	_colorsLabel = [self makeLabel:@"Cores" size:10 weight:NSFontWeightMedium];
+	_colorsLabel.textColor = MVColor (0.75, 0.75, 0.82);
+	[_panel addSubview:_colorsLabel];
+	_wells = [NSMutableArray array];
+	for (int k = 0; k < Mugen::kNumCustomColors; ++k)
+	{
+		NSColorWell* well = [[NSColorWell alloc] initWithFrame:NSMakeRect (0, 0, 26, 20)];
+		well.tag = k;
+		well.target = self;
+		well.action = @selector (colorWellChanged:);
+		well.toolTip = [NSString stringWithFormat:@"Cor %d da paleta Personalizada (escolher uma cor muda a paleta para Personalizada)", k + 1];
+		_wellRGB[k] = plugin ? plugin->customColor (k) : Mugen::kDefaultCustomColors[k];
+		well.color = [self colorFromRGB:_wellRGB[k]];
+		[_panel addSubview:well];
+		[_wells addObject:well];
+	}
+
 	for (int i = 0; i < (int)Mugen::kNumParams; ++i)
 	{
 		const ParamSpec& spec = Mugen::paramSpec ((ParamId)i);
@@ -826,7 +915,7 @@ static const CGFloat kCellMinW = 112.0;
 		}
 		else
 		{
-			MugenVis002Slider* slider = [[MugenVis002Slider alloc] initWithFrame:NSZeroRect];
+			MugenVis003Slider* slider = [[MugenVis003Slider alloc] initWithFrame:NSZeroRect];
 			slider.minValue = 0.0;
 			slider.maxValue = 1.0;
 			slider.doubleValue = spec.defaultNorm;
@@ -872,8 +961,48 @@ static const CGFloat kCellMinW = 112.0;
 }
 
 // -----------------------------------------------------------------------------
+#pragma mark Editor de paleta
+
+- (NSColor*)colorFromRGB:(uint32_t)rgb
+{
+	return [NSColor colorWithSRGBRed:((rgb >> 16) & 0xFFu) / 255.0
+	                           green:((rgb >> 8) & 0xFFu) / 255.0
+	                            blue:(rgb & 0xFFu) / 255.0
+	                           alpha:1.0];
+}
+
+- (uint32_t)rgbFromColor:(NSColor*)color
+{
+	NSColor* c = [color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+	if (!c)
+		return 0;
+	auto to8 = [] (CGFloat v) { return (uint32_t)std::lround (std::clamp<CGFloat> (v, 0.0, 1.0) * 255.0); };
+	return (to8 (c.redComponent) << 16) | (to8 (c.greenComponent) << 8) | to8 (c.blueComponent);
+}
+
+- (void)colorWellChanged:(NSColorWell*)well
+{
+	if (!_plugin)
+		return;
+	const int k = (int)well.tag;
+	if (k < 0 || k >= Mugen::kNumCustomColors)
+		return;
+	const uint32_t rgb = [self rgbFromColor:well.color];
+	_wellRGB[k] = rgb;
+	_plugin->uiSetCustomColor (k, rgb);
+
+	// mostrar logo o resultado: passar para a paleta Personalizada
+	const int current = Mugen::normToIndex (_plugin->uiParam (Mugen::kParamPalette), Mugen::kNumPalettes);
+	if (current != Mugen::kPaletteCustom)
+		[self singleEdit:Mugen::kParamPalette value:Mugen::indexToNorm (Mugen::kPaletteCustom, Mugen::kNumPalettes)];
+}
+
+// -----------------------------------------------------------------------------
 - (void)detach
 {
+	for (NSColorWell* well in _wells)
+		[well deactivate]; // larga a janela de cores do macOS
+
 	[_syncTimer invalidate];
 	_syncTimer = nil;
 
@@ -913,13 +1042,13 @@ static const CGFloat kCellMinW = 112.0;
 	if (!_plugin)
 		return;
 
-	__weak MugenVis002MainView* weakSelf = self;
-	_stage = [[MugenVis002Stage alloc] initWithPlugin:_plugin
+	__weak MugenVis003MainView* weakSelf = self;
+	_stage = [[MugenVis003Stage alloc] initWithPlugin:_plugin
 	                                         onClose:^{
 		                                         // largar o Palco só no próximo ciclo, depois de o
 		                                         // macOS terminar de fechar a janela
 		                                         dispatch_async (dispatch_get_main_queue (), ^{
-			                                         MugenVis002MainView* strongSelf = weakSelf;
+			                                         MugenVis003MainView* strongSelf = weakSelf;
 			                                         if (strongSelf)
 				                                         [strongSelf stageDidClose];
 		                                         });
@@ -940,7 +1069,7 @@ static const CGFloat kCellMinW = 112.0;
 {
 	if (!_stage)
 		return;
-	MugenVis002Stage* s = _stage;
+	MugenVis003Stage* s = _stage;
 	_stage = nil;
 	[s close];
 	_stageButton.title = @"Abrir Palco";
@@ -971,9 +1100,12 @@ static const CGFloat kCellMinW = 112.0;
 	_errorLabel.frame = NSMakeRect (16, panelH + 16, b.size.width - 32, std::max<CGFloat> (20.0, b.size.height - panelH - 56));
 
 	const CGFloat headerY = panelH - kPanelHeaderH;
-	_title.frame = NSMakeRect (margin, headerY + 6, 200, 16);
-	_credit.frame = NSMakeRect (b.size.width - margin - 220, headerY + 7, 220, 16);
-	_stageButton.frame = NSMakeRect (b.size.width - margin - 220 - 110, headerY + 3, 104, 22);
+	_title.frame = NSMakeRect (margin, headerY + 6, 136, 16);
+	_colorsLabel.frame = NSMakeRect (margin + 140, headerY + 7, 36, 14);
+	for (NSUInteger k = 0; k < _wells.count; ++k)
+		_wells[k].frame = NSMakeRect (margin + 178 + k * 30, headerY + 4, 26, 20);
+	_credit.frame = NSMakeRect (b.size.width - margin - 180, headerY + 7, 180, 16);
+	_stageButton.frame = NSMakeRect (b.size.width - margin - 180 - 110, headerY + 3, 104, 22);
 
 	const CGFloat cellW = (b.size.width - margin * 2) / columns;
 	for (int i = 0; i < numControls; ++i)
@@ -1044,7 +1176,7 @@ static const CGFloat kCellMinW = 112.0;
 		[self updateLabelAt:idx];
 }
 
-- (void)sliderChanged:(MugenVis002Slider*)slider
+- (void)sliderChanged:(MugenVis003Slider*)slider
 {
 	if (!_plugin)
 		return;
@@ -1153,6 +1285,18 @@ static const CGFloat kCellMinW = 112.0;
 		[self updateLabelAt:i];
 	}
 
+	// cores (podem mudar ao abrir um projeto)
+	for (NSUInteger k = 0; k < _wells.count; ++k)
+	{
+		NSColorWell* well = _wells[k];
+		const uint32_t rgb = _plugin->customColor ((int)k);
+		if (!well.isActive && rgb != _wellRGB[k])
+		{
+			_wellRGB[k] = rgb;
+			well.color = [self colorFromRGB:rgb];
+		}
+	}
+
 	// informação no canto
 	if (![_renderer hasSignal])
 		_info.stringValue = @"Sem sinal de áudio — toca algo nesta pista";
@@ -1192,7 +1336,7 @@ public:
 
 		NSView* parentView = (__bridge NSView*)parent;
 		const NSRect frame = NSMakeRect (0, 0, rect.getWidth (), rect.getHeight ());
-		MugenVis002MainView* view = [[MugenVis002MainView alloc] initWithFrame:frame plugin:plugin];
+		MugenVis003MainView* view = [[MugenVis003MainView alloc] initWithFrame:frame plugin:plugin];
 		[parentView addSubview:view];
 		nativeView = (void*)CFBridgingRetain (view);
 
@@ -1212,7 +1356,7 @@ public:
 		EditorView::onSize (newSize);
 		if (nativeView)
 		{
-			MugenVis002MainView* view = (__bridge MugenVis002MainView*)nativeView;
+			MugenVis003MainView* view = (__bridge MugenVis003MainView*)nativeView;
 			[view setFrame:NSMakeRect (0, 0, newSize->getWidth (), newSize->getHeight ())];
 		}
 		return Steinberg::kResultTrue;
@@ -1236,14 +1380,14 @@ private:
 	{
 		if (!nativeView)
 			return;
-		MugenVis002MainView* view = (MugenVis002MainView*)CFBridgingRelease (nativeView);
+		MugenVis003MainView* view = (MugenVis003MainView*)CFBridgingRelease (nativeView);
 		nativeView = nullptr;
 		[view detach];
 		[view removeFromSuperview];
 	}
 
 	MugenVisualizer* plugin;
-	void* nativeView = nullptr; // MugenVis002MainView retido manualmente
+	void* nativeView = nullptr; // MugenVis003MainView retido manualmente
 };
 
 //------------------------------------------------------------------------------

@@ -36,6 +36,11 @@ enum ParamId : Steinberg::uint32
 	kParamAutoScene,   // mudar de cena sozinho a cada N compassos
 	kParamSafeMode,    // Modo seguro: limita flashes
 
+	// --- novos na 0.0.3 ---
+	kParamLens,        // lente fotográfica
+	kParamLensAmount,  // intensidade da lente
+	kParamGrain,       // grão de película (soma-se a qualquer lente)
+
 	kNumParams
 };
 
@@ -66,7 +71,11 @@ struct ParamSpec
 // Opções das listas
 constexpr int kNumScenes = 7;
 constexpr int kNumScenesV001 = 5; // número de cenas na 0.0.1 (para converter projetos antigos)
-constexpr int kNumPalettes = 4;
+constexpr int kNumPalettes = 5;
+constexpr int kNumPalettesV002 = 4; // número de paletas até à 0.0.2 (para converter projetos antigos)
+constexpr int kPaletteCustom = 4;   // índice da paleta "Personalizada"
+constexpr int kNumCustomColors = 4; // cores do editor de paleta
+constexpr int kNumLenses = 6;
 constexpr int kNumSymmetries = 8;
 constexpr int kNumAutoScene = 4;
 
@@ -75,6 +84,8 @@ extern const char* const kPaletteNames[kNumPalettes];
 extern const char* const kSymmetryNames[kNumSymmetries];
 extern const int kSymmetrySegments[kNumSymmetries];
 extern const char* const kAutoSceneNames[kNumAutoScene];
+extern const char* const kLensNames[kNumLenses];
+extern const unsigned int kDefaultCustomColors[kNumCustomColors]; // 0xRRGGBB
 extern const int kAutoSceneBars[kNumAutoScene]; // 0 = desligado
 
 const ParamSpec& paramSpec (ParamId id);

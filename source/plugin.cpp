@@ -26,8 +26,11 @@ namespace Mugen {
 namespace {
 
 constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
-// Versão 2 (0.0.2): mais cenas na lista. Projetos da versão 1 são convertidos.
-constexpr int32 kStateVersion = 2;
+// Versões do estado guardado no projeto:
+//   1 = 0.0.1   2 = 0.0.2 (mais cenas)   3 = 0.0.3 (mais paletas + cores personalizadas)
+// Projetos antigos são convertidos ao abrir.
+constexpr int32 kStateVersion = 3;
+constexpr int32 kColorsMagic = 0x4D474331; // 'MGC1'
 
 double nowSeconds ()
 {
@@ -98,6 +101,8 @@ MugenVisualizer::MugenVisualizer ()
 {
 	for (int i = 0; i < static_cast<int> (kNumParams); ++i)
 		audioParams[i].store (paramSpec (static_cast<ParamId> (i)).defaultNorm);
+	for (int k = 0; k < kNumCustomColors; ++k)
+		customColors[k].store (kDefaultCustomColors[k]);
 }
 
 MugenVisualizer::~MugenVisualizer () = default;
@@ -321,6 +326,16 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 	if (!s.readInt32 (count) || count < 0 || count > 1024)
 		return kResultFalse;
 
+	// Parâmetros que não existiam na versão guardada ficam com o valor por defeito
+	for (int32 i = 0; i < static_cast<int32> (kNumParams); ++i)
+	{
+		const double def = paramSpec (static_cast<ParamId> (i)).defaultNorm;
+		audioParams[i].store (def);
+		SingleComponentEffect::setParamNormalized (static_cast<ParamID> (i), def);
+	}
+	for (int k = 0; k < kNumCustomColors; ++k)
+		customColors[k].store (kDefaultCustomColors[k], std::memory_order_relaxed);
+
 	for (int32 i = 0; i < count; ++i)
 	{
 		int32 id = 0;
@@ -334,8 +349,29 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 			// 0.0.1 tinha 5 cenas: manter a mesma cena com a lista nova de 7
 			if (version < 2 && id == kParamScene)
 				value = indexToNorm (normToIndex (value, kNumScenesV001), kNumScenes);
+			// até à 0.0.2 havia 4 paletas: manter a mesma com a lista nova de 5
+			if (version < 3 && id == kParamPalette)
+				value = indexToNorm (normToIndex (value, kNumPalettesV002), kNumPalettes);
 			audioParams[id].store (value);
 			SingleComponentEffect::setParamNormalized (static_cast<ParamID> (id), value);
+		}
+	}
+
+	// Cores personalizadas (a partir da versão 3)
+	if (version >= 3)
+	{
+		int32 cmagic = 0, ccount = 0;
+		if (s.readInt32 (cmagic) && cmagic == kColorsMagic && s.readInt32 (ccount) && ccount >= 0 &&
+		    ccount <= 64)
+		{
+			for (int32 k = 0; k < ccount; ++k)
+			{
+				int32 rgb = 0;
+				if (!s.readInt32 (rgb))
+					break;
+				if (k < kNumCustomColors)
+					customColors[k].store (static_cast<uint32_t> (rgb) & 0xFFFFFFu, std::memory_order_relaxed);
+			}
 		}
 	}
 	return kResultOk;
@@ -355,7 +391,32 @@ tresult PLUGIN_API MugenVisualizer::getState (IBStream* state)
 		s.writeInt32 (i);
 		s.writeDouble (getParamNormalized (static_cast<ParamID> (i)));
 	}
+	s.writeInt32 (kColorsMagic);
+	s.writeInt32 (kNumCustomColors);
+	for (int k = 0; k < kNumCustomColors; ++k)
+		s.writeInt32 (static_cast<int32> (customColors[k].load (std::memory_order_relaxed)));
 	return kResultOk;
+}
+
+//------------------------------------------------------------------------------
+uint32_t MugenVisualizer::customColor (int index) const
+{
+	if (index < 0 || index >= kNumCustomColors)
+		return 0;
+	return customColors[index].load (std::memory_order_relaxed);
+}
+
+void MugenVisualizer::uiSetCustomColor (int index, uint32_t rgb)
+{
+	if (index < 0 || index >= kNumCustomColors)
+		return;
+	rgb &= 0xFFFFFFu;
+	if (customColors[index].exchange (rgb, std::memory_order_relaxed) == rgb)
+		return;
+	// As cores não são parâmetros: avisar a DAW de que o projeto mudou
+	// (para perguntar se queres guardar ao fechar).
+	if (componentHandler2)
+		componentHandler2->setDirty (true);
 }
 
 //------------------------------------------------------------------------------

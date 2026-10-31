@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.2** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.3** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -57,6 +57,23 @@ Em cada **acento forte** a cena muda de estrutura: o Túnel muda o número de p�
 | Sinc. DAW | pulsos no tempo da DAW (mais forte no 1.º tempo) e rotação presa ao compasso |
 | Auto cena | muda de cena sozinho a cada 4, 8 ou 16 compassos |
 | Modo seguro | no máximo ~3 pulsos por segundo, sem flash nem glitch, subidas suaves |
+| Lente | lente fotográfica (ver abaixo) |
+| Lente int. | intensidade da lente escolhida |
+| Grão | grão de película; soma-se a qualquer lente |
+
+### Lentes fotográficas
+
+| Lente | O que faz |
+|---|---|
+| Película | brilho avermelhado à volta das luzes (halation), tremor de projetor, pretos levantados e cor de filme |
+| Fuga de luz | manchas de luz quente a entrar pelos cantos; acendem com os beats e, nos acentos, uma "queima" atravessa o ecrã |
+| Bokeh | desfoque com discos nas luzes fortes; a focagem respira devagar e com os beats |
+| Dupla exposição | um instante anterior, maior e rodado, sobreposto à imagem; muda a cada 8 beats e em cada acento |
+| Reflexo | o fundo do ecrã vira água que espelha a imagem; a intensidade sobe o nível da água e os graves agitam-na |
+
+### Editor de paleta
+
+No topo do painel há **4 quadrados de cor**. Clica num para abrir o seletor de cores do macOS. Ao escolher uma cor, a paleta muda sozinha para **Personalizada**, um gradiente entre as tuas 4 cores. O controlo **Matiz** continua a rodar as cores. As cores ficam guardadas no projeto da DAW.
 
 Todos os controlos são automatizáveis na DAW. **Duplo-clique** ou **Alt + clique** num slider repõe o valor original. A janela pode ser redimensionada.
 
@@ -110,12 +127,12 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.3** — 5 lentes fotográficas (Película, Fuga de luz, Bokeh, Dupla exposição, Reflexo), Grão, editor de paleta com 4 cores (paleta Personalizada). Projetos da 0.0.2 abrem com a mesma paleta.
 - **0.0.2** — sincronização com a DAW, acentos fortes, Modo seguro, janela Palco, cena automática, duplo-clique para repor, cenas Maré e Vitral. Projetos feitos com a 0.0.1 abrem com a mesma cena.
 - **0.0.1** (mostrava "v1.0") — primeira versão: 5 cenas, feedback, simetria, glitch, 13 controlos.
 
 ## Próximas fases
 
-- 0.0.3 — lentes fotográficas (grão, fugas de luz, bokeh, dupla exposição, reflexo de água) e editor de paleta
 - 0.0.4 — presets com transição suave
 - 0.0.5 — cenas Raiz, Pólen e Tinta (com desenho), notas MIDI para mudar de cena
 - Depois — sidechain, Syphon, gravação de vídeo, versão Windows

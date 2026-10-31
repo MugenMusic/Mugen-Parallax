@@ -16,7 +16,16 @@ const char* const kSceneNames[kNumScenes] = {
 };
 
 const char* const kPaletteNames[kNumPalettes] = {
-	"Espectro", "Mono", "Neon", "Térmico"
+	"Espectro", "Mono", "Neon", "Térmico", "Personalizada"
+};
+
+const char* const kLensNames[kNumLenses] = {
+	"Nenhuma", "Película", "Fuga de luz", "Bokeh", "Dupla exposição", "Reflexo"
+};
+
+// Cores por defeito da paleta Personalizada: violeta, magenta, laranja, creme
+const unsigned int kDefaultCustomColors[kNumCustomColors] = {
+	0x2B0B5E, 0xE0218A, 0xFF8C42, 0xFFF1C1
 };
 
 const char* const kSymmetryNames[kNumSymmetries] = {
@@ -50,6 +59,9 @@ static const ParamSpec kSpecs[kNumParams] = {
 	{ kParamTempoSync,   "Sincronizar com DAW", "Sinc. DAW",   ParamKind::Toggle,  1.0,  0, nullptr,          0.0,   1.0,  true },
 	{ kParamAutoScene,   "Cena automática",     "Auto cena",   ParamKind::List,    0.0,  kNumAutoScene, kAutoSceneNames, 0.0, 0.0, true },
 	{ kParamSafeMode,    "Modo seguro",         "Modo seguro", ParamKind::Toggle,  0.0,  0, nullptr,          0.0,   1.0,  true },
+	{ kParamLens,        "Lente",               "Lente",       ParamKind::List,    0.0,  kNumLenses, kLensNames, 0.0, 0.0, true },
+	{ kParamLensAmount,  "Intensidade da lente","Lente int.",  ParamKind::Percent, 0.5,  0, nullptr,          0.0,   1.0,  true },
+	{ kParamGrain,       "Grão",                "Grão",        ParamKind::Percent, 0.0,  0, nullptr,          0.0,   1.0,  true },
 };
 
 //------------------------------------------------------------------------------

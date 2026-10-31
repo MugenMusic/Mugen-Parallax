@@ -16,6 +16,7 @@
 #include "public.sdk/source/vst/vstsinglecomponenteffect.h"
 
 #include <atomic>
+#include <cstdint>
 #include <mutex>
 
 namespace Mugen {
@@ -68,6 +69,10 @@ public:
 	// Relógio comum ao áudio e à interface (segundos, monotónico).
 	static double clockSeconds ();
 
+	// Paleta Personalizada: 4 cores 0xRRGGBB guardadas no projeto.
+	uint32_t customColor (int index) const;
+	void uiSetCustomColor (int index, uint32_t rgb);
+
 private:
 	template <typename SampleType>
 	void processAudio (SampleType** in, SampleType** out, Steinberg::int32 numInChannels,
@@ -87,6 +92,7 @@ private:
 	std::mutex uiFetchMutex;           // vários editores abertos → um de cada vez
 	VisualFrame uiFrameCache;          // última análise entregue à interface
 	std::atomic<double> lastProcessTime {0.0};
+	std::atomic<uint32_t> customColors[kNumCustomColors];
 };
 
 } // namespace Mugen

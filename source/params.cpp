@@ -13,7 +13,7 @@ namespace Mugen {
 
 const char* const kSceneNames[kNumScenes] = {
 	"Túnel", "Nébula", "Grelha", "Órbita", "Onda", "Maré", "Vitral", "Raiz", "Pólen", "Tinta",
-	"Flor da Vida", "Sólidos", "Yantra", "Áurea", "Imagem", "Metatron", "Toro"
+	"Flor da Vida", "Sólidos", "Yantra", "Áurea", "Imagem", "Metatron", "Toro", "Templo"
 };
 
 const char* const kPaletteNames[kNumPalettes] = {
@@ -37,7 +37,11 @@ const char* const kMidiModeNames[kNumMidiModes] = {
 };
 
 const char* const kImageModeNames[kNumImageModes] = {
-	"Respirar", "Mosaico", "Relevo", "Pontilhismo", "Líquido"
+	"Respirar", "Mosaico", "Relevo", "Pontilhismo", "Líquido", "Droste", "Estilhaços", "Caleidoscópio"
+};
+
+const char* const kLineStyleNames[kNumLineStyles] = {
+	"Clássico", "Néon", "Giz", "Ouro", "Tinta"
 };
 
 const TransitionLength kTransitionLengths[kNumTransitions] = {
@@ -95,6 +99,8 @@ static const ParamSpec kSpecs[kNumParams] = {
 	{ kParamImageMode,   "Modo de imagem",      "Imagem",      ParamKind::List,    0.0,  kNumImageModes, kImageModeNames, 0.0, 0.0, true },
 	{ kParamImageTint,   "Tingir imagem",       "Tingir",      ParamKind::Percent, 0.0,  0, nullptr,          0.0,   1.0,  true },
 	{ kParamRandomTrigger, "Aleatório (gatilho)", "Aleatório",  ParamKind::Toggle,  0.0,  0, nullptr,          0.0,   1.0,  true },
+	{ kParamLineStyle,   "Traço",               "Traço",       ParamKind::List,    indexToNormStatic (1, kNumLineStyles), kNumLineStyles, kLineStyleNames, 0.0, 0.0, true },
+	{ kParamTilt,        "Inclinação",          "Inclinação",  ParamKind::Percent, 0.25, 0, nullptr,          0.0,   1.0,  true },
 };
 
 //------------------------------------------------------------------------------
@@ -148,6 +154,8 @@ const char* paramKey (ParamId id)
 		case kParamImageMode: return "imagemode";
 		case kParamImageTint: return "imagetint";
 		case kParamRandomTrigger: return "randomtrigger";
+		case kParamLineStyle: return "linestyle";
+		case kParamTilt: return "tilt";
 		case kNumParams: break;
 	}
 	return "";

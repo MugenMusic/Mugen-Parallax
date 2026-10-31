@@ -55,6 +55,10 @@ enum ParamId : Steinberg::uint32
 	kParamImageTint,   // quanto a paleta tinge a imagem (0 = cores originais)
 	kParamRandomTrigger, // gatilho: ao passar de Off para On, gera um look aleatório
 
+	// --- novos na 0.0.8 ---
+	kParamLineStyle,   // estilo do traço da geometria sagrada
+	kParamTilt,        // inclinação 3D da geometria sagrada
+
 	kNumParams
 };
 
@@ -83,7 +87,8 @@ struct ParamSpec
 };
 
 // Opções das listas
-constexpr int kNumScenes = 17;
+constexpr int kNumScenes = 18;
+constexpr int kNumScenesV007 = 17; // número de cenas na 0.0.7
 constexpr int kSceneImage = 14;   // índice da cena "Imagem"
 constexpr int kNumScenesV005 = 10; // número de cenas na 0.0.5
 constexpr int kNumScenesV006 = 15; // número de cenas na 0.0.6
@@ -98,7 +103,9 @@ constexpr int kNumMemories = 8;             // memórias A..H guardadas no proje
 constexpr int kNumMemoryItems = kNumMemories + 1; // + "Manual"
 constexpr int kNumTransitions = 7;
 constexpr int kNumMidiModes = 4;
-constexpr int kNumImageModes = 5;
+constexpr int kNumImageModes = 8;
+constexpr int kNumImageModesV007 = 5;
+constexpr int kNumLineStyles = 5;
 enum MidiMode { kMidiOff = 0, kMidiScenes, kMidiMemories, kMidiPulses };
 constexpr int kNumSymmetries = 8;
 constexpr int kNumAutoScene = 4;
@@ -113,6 +120,7 @@ extern const char* const kMemoryNames[kNumMemoryItems];
 extern const char* const kTransitionNames[kNumTransitions];
 extern const char* const kMidiModeNames[kNumMidiModes];
 extern const char* const kImageModeNames[kNumImageModes];
+extern const char* const kLineStyleNames[kNumLineStyles];
 
 // Duração de cada opção de Transição: tempos (semínimas) e compassos.
 // Duração total = beats + bars * comprimento do compasso.

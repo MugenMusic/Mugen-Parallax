@@ -31,8 +31,9 @@ constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
 //   1 = 0.0.1   2 = 0.0.2 (mais cenas)   3 = 0.0.3 (mais paletas + cores personalizadas)
 //   4 = 0.0.4 (memórias A–H)   5 = 0.0.5 (10 cenas, Notas MIDI)
 //   6 = 0.0.6 (15 cenas, imagem guardada no projeto)   7 = 0.0.7 (17 cenas)
+//   8 = 0.0.8 (18 cenas, 8 modos de imagem)
 // Projetos antigos são convertidos ao abrir.
-constexpr int32 kStateVersion = 7;
+constexpr int32 kStateVersion = 8;
 constexpr int32 kImageMagic = 0x4D474931; // 'MGI1'
 constexpr int32 kColorsMagic = 0x4D474331;   // 'MGC1'
 constexpr int32 kMemoriesMagic = 0x4D474D31; // 'MGM1'
@@ -395,6 +396,11 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 			// na 0.0.6 havia 15 cenas: manter a mesma com a lista nova de 17
 			else if (version < 7 && id == kParamScene)
 				value = indexToNorm (normToIndex (value, kNumScenesV006), kNumScenes);
+			// na 0.0.7 havia 17 cenas e 5 modos de imagem
+			else if (version < 8 && id == kParamScene)
+				value = indexToNorm (normToIndex (value, kNumScenesV007), kNumScenes);
+			if (version < 8 && id == kParamImageMode)
+				value = indexToNorm (normToIndex (value, kNumImageModesV007), kNumImageModes);
 			// até à 0.0.2 havia 4 paletas: manter a mesma com a lista nova de 5
 			if (version < 3 && id == kParamPalette)
 				value = indexToNorm (normToIndex (value, kNumPalettesV002), kNumPalettes);
@@ -902,7 +908,7 @@ void MugenVisualizer::uiPollAutomation ()
 //               Fá#=Vitral  Sol=Raiz  Sol#=Pólen  Lá=Tinta
 //               Lá#=cena anterior  Si=cena seguinte   (em qualquer oitava)
 //               Oitava alta (MIDI 84+): Dó=Flor da Vida Dó#=Sólidos Ré=Yantra
-//               Ré#=Áurea Mi=Imagem Fá=Metatron Fá#=Toro
+//               Ré#=Áurea Mi=Imagem Fá=Metatron Fá#=Toro Sol=Templo
 //    Memórias:  Dó..Sol (8 notas: Dó Dó# Ré Ré# Mi Fá Fá# Sol) = A..H
 //    Em todos os modos (menos Off) cada nota dá um pulso com a sua velocity.
 //==============================================================================

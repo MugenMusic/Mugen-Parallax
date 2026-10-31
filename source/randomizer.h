@@ -26,7 +26,9 @@ enum class RandomMode
 	AllButScene,  // tudo menos a cena
 	SceneColors,  // cena, paleta, matiz e cores
 	Motion,       // feedback, zoom, rotação, distorção, suavidade, reação ao beat
-	Effects       // glitch, lente, grão, simetria, tratamento da imagem
+	Effects,      // glitch, lente, grão, simetria, tratamento da imagem
+	Image         // só a imagem importada: tratamento, tingir, zoom, rotação,
+	              // distorção, matiz, paleta, lente, grão, glitch, simetria, feedback
 };
 
 class Randomizer

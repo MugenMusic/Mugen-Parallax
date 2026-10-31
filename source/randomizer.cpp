@@ -57,7 +57,12 @@ bool randomModeTouches (RandomMode mode, ParamId id)
 			       id == kParamSmoothing || id == kParamBeatReact;
 		case RandomMode::Effects:
 			return id == kParamGlitch || id == kParamLens || id == kParamLensAmount || id == kParamGrain ||
-			       id == kParamSymmetry || id == kParamImageMode;
+			       id == kParamSymmetry || id == kParamImageMode || id == kParamLineStyle || id == kParamTilt;
+		case RandomMode::Image:
+			return id == kParamScene || id == kParamImageMode || id == kParamImageTint || id == kParamZoom ||
+			       id == kParamRotation || id == kParamWarp || id == kParamHue || id == kParamPalette ||
+			       id == kParamLens || id == kParamLensAmount || id == kParamGrain || id == kParamGlitch ||
+			       id == kParamSymmetry || id == kParamFeedback || id == kParamBeatReact;
 	}
 	return false;
 }
@@ -130,6 +135,8 @@ void Randomizer::randomizeParam (Look& out, ParamId id, bool hasImage)
 		case kParamGrain:       v = uni (0, 1) < 0.5 ? uni (0.0, 0.1) : uni (0.1, 0.5); break;
 		case kParamImageMode:   v = indexToNorm (pick (kNumImageModes), kNumImageModes); break;
 		case kParamImageTint:   v = uni (0, 1) < 0.5 ? 0.0 : uni (0.2, 0.8); break;
+		case kParamLineStyle:   v = indexToNorm (1 + pick (kNumLineStyles - 1), kNumLineStyles); break;
+		case kParamTilt:        v = uni (0, 1) < 0.3 ? uni (0.0, 0.1) : uni (0.15, 0.7); break;
 		default: break;
 	}
 	out.values[id] = std::clamp (v, 0.0, 1.0);
@@ -210,7 +217,18 @@ Look Randomizer::next (const Look& current, RandomMode mode, bool hasImage)
 			if (randomModeTouches (mode, id))
 				randomizeParam (cand, id, hasImage);
 		}
-		const bool colorsAllowed = mode == RandomMode::All || mode == RandomMode::AllButScene || mode == RandomMode::SceneColors;
+		if (mode == RandomMode::Image)
+		{
+			// só a imagem: fica sempre na cena Imagem, com zoom/rotação pensados
+			// para fotografias (o "zero" destes controlos na imagem é 0.62 / 0.55)
+			cand.values[kParamScene] = indexToNorm (kSceneImage, kNumScenes);
+			cand.values[kParamZoom] = uni (0.50, 0.94);
+			cand.values[kParamRotation] = uni (0, 1) < 0.4 ? 0.55 : uni (0.43, 0.67);
+			cand.values[kParamWarp] = uni (0, 1) < 0.4 ? uni (0.0, 0.1) : uni (0.1, 0.6);
+			cand.values[kParamSymmetry] = indexToNorm (uni (0, 1) < 0.6 ? 0 : 1 + pick (kNumSymmetries - 1), kNumSymmetries);
+		}
+		const bool colorsAllowed = mode == RandomMode::All || mode == RandomMode::AllButScene ||
+		                           mode == RandomMode::SceneColors || mode == RandomMode::Image;
 		if (colorsAllowed && normToIndex (cand.values[kParamPalette], kNumPalettes) == kPaletteCustom)
 			randomColors (cand);
 		else if (!cand.hasColors && current.hasColors)

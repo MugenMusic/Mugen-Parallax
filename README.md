@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.6** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.7** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -40,14 +40,25 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 
 **Geometria sagrada**
 
-11. **Flor da Vida** — círculos numa rede hexagonal (cada centro sobre o círculo vizinho). Cresce por gerações a cada acento (semente → flor → fruto) e roda 30°; cada círculo ouve uma banda; os beats mandam uma onda de luz do centro para fora.
-12. **Sólidos** — icosaedro, cubo e estrela-tetraedro encaixados, em 3D. Graves aumentam-nos, médios aceleram a rotação, agudos acendem os vértices, acentos separam-nos.
-13. **Yantra** — 9 triângulos entrelaçados (4 para cima, 5 para baixo), dois anéis de pétalas e quadrados com portas. Cada triângulo ouve uma banda; o ponto central acende com o kick; os acentos mudam o número de pétalas.
-14. **Áurea** — sementes em filotaxia (ângulo de ouro, como num girassol) com uma espiral áurea. Cada semente ouve a banda da sua distância ao centro; os beats empurram uma onda para fora.
+11. **Flor da Vida** — até 61 círculos numa rede hexagonal que cresce por gerações a cada acento (7 → 19 → 37 → 61) e roda 30°. Cada arco cintila com a sua banda; mosaico de pétalas (vesicas) por dentro; Cubo de Metatron (78 linhas) que acende com o volume; hexagrama; segunda flor em contra-rotação (escala 1/φ); anel exterior com 24 contas.
+12. **Sólidos** — cinco sólidos encaixados: dodecaedro, icosaedro, cubo, estrela-tetraedro e uma estrela pequena em contra-rotação (96 arestas). Pulsos de luz correm pelas arestas em cada beat; halos, vértices que acendem com os agudos, esferas envolventes; os acentos "explodem" os sólidos.
+13. **Yantra** — 9 triângulos entrelaçados que formam o mosaico de pequenos triângulos (cores alternadas), dois anéis de pétalas com nervuras, três círculos, três quadrados com portas em T, e raios do ponto central em cada beat.
+14. **Áurea** — retângulo de ouro dividido em 12 quadrados de Fibonacci com a espiral áurea verdadeira, sementes de girassol (ângulo de ouro) e um pentagrama em contra-rotação.
+16. **Metatron** — o Cubo de Metatron em três níveis encaixados (cada um 30° rodado e 1/√3 menor). Em cada acento as 78 linhas voltam a ser traçadas uma a uma.
+17. **Toro** — círculos que passam todos pelo centro, em perspetiva e em duas camadas contrárias. Cada acento muda o número de círculos (12 a 30); os beats soltam anéis para fora.
 
 **Imagem**
 
-15. **Imagem** — a tua imagem, com 5 tratamentos (controlo **Imagem**): Respirar, Mosaico (hexágonos), Relevo (luz a passar), Pontilhismo (pontos que rodam a cada beat) e Líquido. Com o Brilho por defeito as cores ficam iguais às do ficheiro.
+15. **Imagem** — a tua imagem, com 5 tratamentos (controlo **Imagem**): Respirar, Mosaico (hexágonos), Relevo (luz a passar), Pontilhismo (pontos que rodam a cada beat) e Líquido. **Os controlos mexem na imagem**: Zoom (afastar mostra-a em espelho, tipo caleidoscópio), Rotação (faz rodar), Distorção (ondula), Matiz (roda as cores), **Tingir** (pinta-a com a Paleta), Reação ao beat, Feedback (rastos quando se mexe), além de Simetria, Glitch, Lentes, Grão e Brilho. Com o Brilho por defeito e Tingir a 0, as cores ficam iguais às do ficheiro.
+
+### 🎲 Aleatório
+
+O botão **🎲** (ao lado de "Abrir Palco") cria um look novo, **nunca repetido** (o plugin lembra-se dos últimos 1024 e rejeita os parecidos), com a **Transição** escolhida.
+
+- **Clique**: muda tudo. **Alt + clique**: muda tudo menos a cena.
+- **Botão direito**: escolher só *Cena e cores*, só *Movimento* (feedback, zoom, rotação, distorção) ou só *Efeitos* (glitch, lente, grão, simetria, tratamento da imagem) — e **Desfazer aleatório** para voltar ao look anterior.
+- Os valores não são ruído puro: o glitch sai quase sempre baixo, às vezes médio e raramente forte; o brilho nunca fica escuro demais; as paletas Personalizadas geradas são harmoniosas (análogas, complementares, tríades…). Com uma imagem carregada, a cena Imagem também pode sair.
+- **Na DAW**: o parâmetro **Aleatório (gatilho)** gera um look novo cada vez que passa de Off para On — desenha "piscadelas" na automação para mudar de look ao ritmo da música.
 
 ### Imagens (arrastar e colar)
 
@@ -68,7 +79,7 @@ O plugin tem uma entrada MIDI. O controlo **Notas MIDI** escolhe o que as notas 
 | Modo | O que fazem as notas (em qualquer oitava) |
 |---|---|
 | Off | nada |
-| Cenas | Dó=Túnel · Dó#=Nébula · Ré=Grelha · Ré#=Órbita · Mi=Onda · Fá=Maré · Fá#=Vitral · Sol=Raiz · Sol#=Pólen · Lá=Tinta · **Lá#=cena anterior** · **Si=cena seguinte**. Na oitava alta (MIDI 84 e acima = **Dó5** no Ableton): Dó=Flor da Vida · Dó#=Sólidos · Ré=Yantra · Ré#=Áurea · Mi=Imagem |
+| Cenas | Dó=Túnel · Dó#=Nébula · Ré=Grelha · Ré#=Órbita · Mi=Onda · Fá=Maré · Fá#=Vitral · Sol=Raiz · Sol#=Pólen · Lá=Tinta · **Lá#=cena anterior** · **Si=cena seguinte**. Na oitava alta (MIDI 84 e acima = **Dó5** no Ableton): Dó=Flor da Vida · Dó#=Sólidos · Ré=Yantra · Ré#=Áurea · Mi=Imagem · Fá=Metatron · Fá#=Toro |
 | Memórias | Dó, Dó#, Ré, Ré#, Mi, Fá, Fá#, Sol = memórias A…H (memórias vazias são ignoradas) |
 | Só pulsos | as notas só dão pulsos |
 
@@ -128,11 +139,11 @@ Todos os controlos são automatizáveis na DAW. **Duplo-clique** ou **Alt + cliq
   - Letras brancas = memória com look; cinzentas = vazia; botão aceso = memória atual.
 - **Transição** (controlo no painel): Corte, 1 tempo, 2 tempos, 1, 2, 4 ou 8 compassos. Segue o tempo da DAW (ou o BPM estimado, ou 120). Durante a transição as **cenas e paletas fundem-se** e as lentes trocam suavemente; o canto mostra "Transição → …  %".
 - **Automação**: na DAW aparece o parâmetro **Memória** (Manual, A…H). Desenha-o no arranjo para mudar de look nas secções da música. "Manual" não muda nada.
-- **Biblioteca** (menu): 16 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
+- **Biblioteca** (menu): 18 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
   `~/Library/Application Support/Mugen/Mugen Visualizer/Presets/` (formato `.mvpreset`, texto simples — podes copiá-los para outro Mac). "Abrir pasta dos presets" abre-a no Finder.
-- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Osciloscópio Verde, Grelha no Lago, Jardim Mugen, Raiz Profunda, Pólen Dourado, Caderno de Tinta, Flor de Luz, Sólidos em Órbita, Yantra Dourado, Girassol Áureo, Mandala de Raízes.
+- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Osciloscópio Verde, Grelha no Lago, Jardim Mugen, Raiz Profunda, Pólen Dourado, Caderno de Tinta, Flor de Luz, Sólidos em Órbita, Yantra Dourado, Girassol Áureo, Metatron Vivo, Toro de Luz, Mandala de Raízes.
 
-> Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena, Modo seguro e Notas MIDI.
+> Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena, Modo seguro, Notas MIDI e Aleatório (gatilho).
 
 ### Janela Palco
 
@@ -176,6 +187,8 @@ resource/Info.plist             identidade do bundle macOS
 source/params.*                 tabela de todos os parâmetros
 source/presets.*                looks: memórias, presets (texto) e presets Mugen
 source/imagepalette.*           tirar as 4 cores principais de uma imagem (k-means)
+source/randomizer.*             botão 🎲: looks aleatórios sem repetições
+source/geometry.*               vértices 3D dos Sólidos (calculados no CPU)
 source/plugin.*                 plugin VST3 (áudio passa intacto + análise)
 source/factory.cpp              nome, fabricante e categoria
 source/dsp/audioanalyzer.*      FFT, bandas, beats, BPM, forma de onda
@@ -186,6 +199,7 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.7** — a imagem passa a obedecer aos controlos (Zoom, Rotação, Distorção, Matiz e o novo Tingir); geometria sagrada muito mais complexa (Flor da Vida, Sólidos, Yantra, Áurea); cenas Metatron e Toro; botão 🎲 Aleatório sem repetições, com modos e Desfazer; parâmetro Aleatório (gatilho) para a DAW; 2 presets Mugen novos.
 - **0.0.6** — geometria sagrada: Flor da Vida, Sólidos, Yantra, Áurea; cena Imagem com 5 tratamentos; arrastar/colar imagens até 4K guardadas no projeto, com cores tiradas para a paleta; 4 presets Mugen novos. Projetos da 0.0.5 abrem com a mesma cena.
 - **0.0.5** — cenas Raiz, Pólen e Tinta; pincel com rato/caneta (com pressão) em todas as cenas; entrada MIDI com modos Cenas, Memórias e Só pulsos; 4 presets Mugen novos. Projetos da 0.0.4 abrem com a mesma cena.
 - **0.0.4** — memórias A–H no projeto, parâmetro Memória automatizável, Transição em tempos/compassos com fusão de cenas e paletas, Biblioteca com 8 presets Mugen e presets do utilizador em disco.

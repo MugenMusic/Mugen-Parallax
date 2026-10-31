@@ -13,7 +13,7 @@ namespace Mugen {
 
 const char* const kSceneNames[kNumScenes] = {
 	"Túnel", "Nébula", "Grelha", "Órbita", "Onda", "Maré", "Vitral", "Raiz", "Pólen", "Tinta",
-	"Flor da Vida", "Sólidos", "Yantra", "Áurea", "Imagem"
+	"Flor da Vida", "Sólidos", "Yantra", "Áurea", "Imagem", "Metatron", "Toro"
 };
 
 const char* const kPaletteNames[kNumPalettes] = {
@@ -93,6 +93,8 @@ static const ParamSpec kSpecs[kNumParams] = {
 	{ kParamTransition,  "Transição",           "Transição",   ParamKind::List,    indexToNormStatic (3, kNumTransitions), kNumTransitions, kTransitionNames, 0.0, 0.0, true },
 	{ kParamMidiMode,    "Notas MIDI",          "Notas MIDI",  ParamKind::List,    indexToNormStatic (1, kNumMidiModes), kNumMidiModes, kMidiModeNames, 0.0, 0.0, true },
 	{ kParamImageMode,   "Modo de imagem",      "Imagem",      ParamKind::List,    0.0,  kNumImageModes, kImageModeNames, 0.0, 0.0, true },
+	{ kParamImageTint,   "Tingir imagem",       "Tingir",      ParamKind::Percent, 0.0,  0, nullptr,          0.0,   1.0,  true },
+	{ kParamRandomTrigger, "Aleatório (gatilho)", "Aleatório",  ParamKind::Toggle,  0.0,  0, nullptr,          0.0,   1.0,  true },
 };
 
 //------------------------------------------------------------------------------
@@ -108,6 +110,7 @@ bool paramInLook (ParamId id)
 		case kParamMemory:
 		case kParamTransition:
 		case kParamMidiMode:
+		case kParamRandomTrigger:
 		case kNumParams:
 			return false;
 		default:
@@ -143,6 +146,8 @@ const char* paramKey (ParamId id)
 		case kParamTransition: return "transition";
 		case kParamMidiMode: return "midimode";
 		case kParamImageMode: return "imagemode";
+		case kParamImageTint: return "imagetint";
+		case kParamRandomTrigger: return "randomtrigger";
 		case kNumParams: break;
 	}
 	return "";

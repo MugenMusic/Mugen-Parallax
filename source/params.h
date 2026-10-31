@@ -51,6 +51,10 @@ enum ParamId : Steinberg::uint32
 	// --- novos na 0.0.6 ---
 	kParamImageMode,   // tratamento da cena Imagem
 
+	// --- novos na 0.0.7 ---
+	kParamImageTint,   // quanto a paleta tinge a imagem (0 = cores originais)
+	kParamRandomTrigger, // gatilho: ao passar de Off para On, gera um look aleatório
+
 	kNumParams
 };
 
@@ -79,9 +83,10 @@ struct ParamSpec
 };
 
 // Opções das listas
-constexpr int kNumScenes = 15;
+constexpr int kNumScenes = 17;
 constexpr int kSceneImage = 14;   // índice da cena "Imagem"
 constexpr int kNumScenesV005 = 10; // número de cenas na 0.0.5
+constexpr int kNumScenesV006 = 15; // número de cenas na 0.0.6
 constexpr int kNumScenesV001 = 5; // número de cenas na 0.0.1 (para converter projetos antigos)
 constexpr int kNumScenesV004 = 7; // número de cenas da 0.0.2 à 0.0.4
 constexpr int kNumPalettes = 5;

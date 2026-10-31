@@ -24,7 +24,7 @@ if(NOT EXISTS "${vst3sdk_SOURCE_DIR}/CMakeLists.txt")
 endif()
 
 project(MugenVisualizer
-    VERSION 0.0.6
+    VERSION 0.0.7
     DESCRIPTION "Visualizador audio-reativo VST3 - Made by Mugen"
     LANGUAGES C CXX
 )
@@ -59,6 +59,10 @@ set(mv_sources
     source/presets.cpp
     source/imagepalette.h
     source/imagepalette.cpp
+    source/randomizer.h
+    source/randomizer.cpp
+    source/geometry.h
+    source/geometry.cpp
     source/dsp/fft.h
     source/dsp/audioanalyzer.h
     source/dsp/audioanalyzer.cpp

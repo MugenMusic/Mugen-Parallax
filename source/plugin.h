@@ -11,6 +11,7 @@
 
 #include "params.h"
 #include "presets.h"
+#include "randomizer.h"
 #include "dsp/audioanalyzer.h"
 #include "shared/visualframe.h"
 
@@ -132,6 +133,12 @@ public:
 	bool uiImageIfChanged (uint32_t& version, std::vector<uint8_t>& out, int& w, int& h) const;
 	void imageSize (int& w, int& h) const;
 
+	// ---- Aleatório (botão 🎲 e gatilho automatizável) ------------------------
+	void uiRandomize (RandomMode mode);
+	bool canUndoRandom () const { return hasUndoLook; }
+	void uiUndoRandom ();
+	uint32_t randomCount () const { return randomizer.count (); }
+
 private:
 	template <typename SampleType>
 	void processAudio (SampleType** in, SampleType** out, Steinberg::int32 numInChannels,
@@ -200,6 +207,14 @@ private:
 	int imageWidth = 0;
 	int imageHeight = 0;
 	std::atomic<uint32_t> imageSeq {1};
+
+	// Aleatório (só thread principal, exceto os atómicos do gatilho)
+	Randomizer randomizer;
+	Look undoLook;
+	bool hasUndoLook = false;
+	std::atomic<uint32_t> randomTriggerSeq {0};
+	uint32_t handledRandomSeq = 0;
+	bool randomTriggerHigh = false; // thread de áudio: deteta a subida Off→On
 
 	double transitionSeconds () const;
 	void handleMidiEvents (Steinberg::Vst::IEventList* events);

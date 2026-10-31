@@ -30,9 +30,9 @@ constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
 // Versões do estado guardado no projeto:
 //   1 = 0.0.1   2 = 0.0.2 (mais cenas)   3 = 0.0.3 (mais paletas + cores personalizadas)
 //   4 = 0.0.4 (memórias A–H)   5 = 0.0.5 (10 cenas, Notas MIDI)
-//   6 = 0.0.6 (15 cenas, imagem guardada no projeto)
+//   6 = 0.0.6 (15 cenas, imagem guardada no projeto)   7 = 0.0.7 (17 cenas)
 // Projetos antigos são convertidos ao abrir.
-constexpr int32 kStateVersion = 6;
+constexpr int32 kStateVersion = 7;
 constexpr int32 kImageMagic = 0x4D474931; // 'MGI1'
 constexpr int32 kColorsMagic = 0x4D474331;   // 'MGC1'
 constexpr int32 kMemoriesMagic = 0x4D474D31; // 'MGM1'
@@ -232,6 +232,13 @@ tresult PLUGIN_API MugenVisualizer::process (ProcessData& data)
 			    queue->getPoint (points - 1, offset, value) == kResultTrue)
 			{
 				audioParams[id].store (value, std::memory_order_relaxed);
+				if (id == kParamRandomTrigger)
+				{
+					const bool high = value >= 0.5;
+					if (high && !randomTriggerHigh)
+						randomTriggerSeq.fetch_add (1, std::memory_order_release);
+					randomTriggerHigh = high;
+				}
 				if (id == kParamMemory)
 				{
 					// avisar a thread principal (não se pode mexer noutros parâmetros aqui)
@@ -385,6 +392,9 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 			// na 0.0.5 havia 10 cenas: manter a mesma com a lista nova de 15
 			else if (version < 6 && id == kParamScene)
 				value = indexToNorm (normToIndex (value, kNumScenesV005), kNumScenes);
+			// na 0.0.6 havia 15 cenas: manter a mesma com a lista nova de 17
+			else if (version < 7 && id == kParamScene)
+				value = indexToNorm (normToIndex (value, kNumScenesV006), kNumScenes);
 			// até à 0.0.2 havia 4 paletas: manter a mesma com a lista nova de 5
 			if (version < 3 && id == kParamPalette)
 				value = indexToNorm (normToIndex (value, kNumPalettesV002), kNumPalettes);
@@ -469,6 +479,9 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 	pendingMemory.store (mem);
 	appliedMemory = mem;
 	handledSeq = pendingSeq.load ();
+	// abrir um projeto com o gatilho ligado não deve gerar um look aleatório
+	randomTriggerHigh = audioParams[kParamRandomTrigger].load () >= 0.5;
+	handledRandomSeq = randomTriggerSeq.load ();
 	morphActive = false;
 	return kResultOk;
 }
@@ -830,6 +843,14 @@ void MugenVisualizer::uiRecallMemory (int slot)
 
 void MugenVisualizer::uiPollAutomation ()
 {
+	// gatilho Aleatório vindo da DAW (automação ou botão mapeado)
+	const uint32_t rseq = randomTriggerSeq.load (std::memory_order_acquire);
+	if (rseq != handledRandomSeq)
+	{
+		handledRandomSeq = rseq;
+		uiRandomize (RandomMode::All);
+	}
+
 	// notas MIDI → cena
 	const uint32_t sseq = pendingSceneSeq.load (std::memory_order_acquire);
 	if (sseq != handledSceneSeq)
@@ -881,7 +902,7 @@ void MugenVisualizer::uiPollAutomation ()
 //               Fá#=Vitral  Sol=Raiz  Sol#=Pólen  Lá=Tinta
 //               Lá#=cena anterior  Si=cena seguinte   (em qualquer oitava)
 //               Oitava alta (MIDI 84+): Dó=Flor da Vida Dó#=Sólidos Ré=Yantra
-//               Ré#=Áurea Mi=Imagem
+//               Ré#=Áurea Mi=Imagem Fá=Metatron Fá#=Toro
 //    Memórias:  Dó..Sol (8 notas: Dó Dó# Ré Ré# Mi Fá Fá# Sol) = A..H
 //    Em todos os modos (menos Off) cada nota dá um pulso com a sua velocity.
 //==============================================================================
@@ -930,6 +951,26 @@ void MugenVisualizer::handleMidiEvents (IEventList* events)
 			pendingMidiMemorySeq.fetch_add (1, std::memory_order_release);
 		}
 	}
+}
+
+//==============================================================================
+//  ALEATÓRIO
+//==============================================================================
+void MugenVisualizer::uiRandomize (RandomMode mode)
+{
+	const Look current = captureLook ();
+	const Look next = randomizer.next (current, mode, hasImage ());
+	undoLook = current;
+	hasUndoLook = true;
+	uiApplyLook (next, true, next.name);
+}
+
+void MugenVisualizer::uiUndoRandom ()
+{
+	if (!hasUndoLook)
+		return;
+	hasUndoLook = false;
+	uiApplyLook (undoLook, true, "Look anterior");
 }
 
 bool MugenVisualizer::uiMidiPulse (uint32_t& lastSeq, float& velocity) const

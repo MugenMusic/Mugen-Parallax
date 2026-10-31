@@ -33,8 +33,9 @@ constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
 //   6 = 0.0.6 (15 cenas, imagem guardada no projeto)   7 = 0.0.7 (17 cenas)
 //   8 = 0.0.8 (18 cenas, 8 modos de imagem)
 //   9 = 0.0.9 (13 cenas: saíram Grelha, Onda, Raiz, Tinta, Flor da Vida)
+//  10 = 0.0.10 (14 cenas: entrou a Réptil; parâmetro Abertura)
 // Projetos antigos são convertidos ao abrir.
-constexpr int32 kStateVersion = 9;
+constexpr int32 kStateVersion = 10;
 constexpr int32 kImageMagic = 0x4D474931; // 'MGI1'
 constexpr int32 kColorsMagic = 0x4D474331;   // 'MGC1'
 constexpr int32 kMemoriesMagic = 0x4D474D31; // 'MGM1'
@@ -389,8 +390,14 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 			// cenas: projetos até à 0.0.8 usavam a lista antiga (que só crescia);
 			// passar para a lista atual de 13 (as cenas que saíram vão para a
 			// mais parecida)
-			if (version < 9 && id == kParamScene)
-				value = indexToNorm (legacySceneToCurrent (normToIndex (value, legacySceneCount (version))), kNumScenes);
+			// e a 0.0.9 tinha 13 cenas (a Réptil entrou no fim na 0.0.10)
+			if (version < 10 && id == kParamScene)
+			{
+				int idx = normToIndex (value, legacySceneCount (version));
+				if (version < 9)
+					idx = legacySceneToCurrent (idx);
+				value = indexToNorm (idx, kNumScenes);
+			}
 			if (version < 8 && id == kParamImageMode)
 				value = indexToNorm (normToIndex (value, kNumImageModesV007), kNumImageModes);
 			// até à 0.0.2 havia 4 paletas: manter a mesma com a lista nova de 5
@@ -899,7 +906,7 @@ void MugenVisualizer::uiPollAutomation ()
 //    Cenas:     Dó=Túnel  Dó#=Nébula  Ré=Órbita  Ré#=Maré  Mi=Vitral  Fá=Pólen
 //               Fá#=Sólidos  Sol=Yantra  Sol#=Áurea  Lá=Imagem
 //               Lá#=cena anterior  Si=cena seguinte   (em qualquer oitava)
-//               Oitava alta (MIDI 84+): Dó=Metatron Dó#=Toro Ré=Templo
+//               Oitava alta (MIDI 84+): Dó=Metatron Dó#=Toro Ré=Templo Ré#=Réptil
 //    Memórias:  Dó..Sol (8 notas: Dó Dó# Ré Ré# Mi Fá Fá# Sol) = A..H
 //    Em todos os modos (menos Off) cada nota dá um pulso com a sua velocity.
 //==============================================================================
@@ -927,8 +934,8 @@ void MugenVisualizer::handleMidiEvents (IEventList* events)
 		if (mode == kMidiScenes)
 		{
 			int cmd = -1;
-			// oitava alta (MIDI 84+, "Dó5" no Ableton): Dó, Dó#, Ré = cenas 10..12
-			// (Metatron, Toro, Templo)
+			// oitava alta (MIDI 84+, "Dó5" no Ableton): Dó, Dó#, Ré, Ré# = cenas 10..13
+			// (Metatron, Toro, Templo, Réptil)
 			if (e.noteOn.pitch >= 84 && pc < kNumScenes - 10)
 				cmd = 10 + pc;
 			else if (pc < 10)

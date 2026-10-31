@@ -26,7 +26,9 @@
 //   39 número de pontos do pincel (0 = ninguém a desenhar)
 //   40 proporção da imagem (largura/altura) 41 modo de imagem 42 há imagem (0/1)
 //   43 peso da cena Imagem (0..1, conta com a fusão de cenas) 44 ângulo da imagem
-//   45 zoom da imagem 46 Tingir 47 estilo do traço 48 inclinação (rad) 49..55 reservados
+//   45 zoom da imagem 46 Tingir 47 estilo do traço 48 inclinação (rad)
+//   49 calma do feedback (peso das cenas Imagem + Réptil) 50 abertura da cabeça (0..1)
+//   51,52 posição do rato (mesmo espaço que p) 53 rato recente (0..1) 54..55 reservados
 //  buffer 7 (feedback): 56 vértices dos Sólidos já projetados (x, y, profundidade, sólido)
 //  textura 1 (feedback): a imagem arrastada/colada
 //  buffer 1: 64 bandas   buffer 2: 256 pontos de onda   buffer 3: 64 picos
@@ -1137,6 +1139,438 @@ float3 sceneTemple (float2 p, constant float* U, constant float* S, int pal, flo
     return col * 0.9;
 }
 
+// 13 — Réptil (0.0.10): cabeça de um alienígena reptiliano em 3D a sério.
+//      * crânio alongado para trás, cristas ósseas, arcadas, narinas em fenda,
+//        olhos em amêndoa com pupila vertical que se fecha com o volume e
+//        segue o rato (ou passeia sozinha e pisca em alguns beats)
+//      * pele de escamas hexagonais; as juntas brilham com o espetro
+//      * a cabeça é uma CASCA que se abre ao meio (controlo Abertura: 0 =
+//        fechada, 50% = abre com os acentos e os graves, 100% = aberta) e
+//        lá dentro está outra cabeça, cristalina, com linhas de luz e olhos
+//        incandescentes que acordam quando a casca abre
+//      * por trás: um colar de espinhos (como o de um lagarto) que se abre com
+//        os graves, dois anéis de dados em órbita (escondidos pela cabeça
+//        quando passam por trás) e um céu de estrelas
+//      Rotação vira a cabeça, Inclinação inclina-a, Zoom aproxima.
+float rpEllipsoid (float3 p, float3 r)
+{
+    float k0 = length (p / r);
+    float k1 = length (p / (r * r));
+    return k0 * (k0 - 1.0) / max (k1, 1.0e-5);
+}
+
+float rpSmin (float a, float b, float k)
+{
+    float h = clamp (0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return mix (b, a, h) - k * h * (1.0 - h);
+}
+
+float rpSmax (float a, float b, float k)
+{
+    return -rpSmin (-a, -b, k);
+}
+
+float rpCapsule (float3 p, float3 a, float3 b, float r)
+{
+    float3 pa = p - a;
+    float3 ba = b - a;
+    float h = clamp (dot (pa, ba) / dot (ba, ba), 0.0, 1.0);
+    return length (pa - ba * h) - r;
+}
+
+float rpTorus (float3 p, float R, float r)
+{
+    return length (float2 (length (p.xz) - R, p.y)) - r;
+}
+
+// Rotação em torno de Y (virar) e de X (inclinar)
+float3 rpRotY (float3 p, float a)
+{
+    float c = cos (a);
+    float s = sin (a);
+    return float3 (c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+}
+
+float3 rpRotX (float3 p, float a)
+{
+    float c = cos (a);
+    float s = sin (a);
+    return float3 (p.x, c * p.y - s * p.z, s * p.y + c * p.z);
+}
+
+// Coordenadas da órbita do olho (o "e" do olho direito; o esquerdo é espelhado)
+float3 rpEyeSpace (float3 q)
+{
+    float3 e = q - float3 (0.165, -0.005, 0.32);
+    e.xy = rot2 (0.40) * e.xy;   // amêndoa inclinada: canto de fora para cima
+    return e;
+}
+
+// A cabeça: devolve a distância à pele; 'eye' recebe a distância ao globo ocular
+float reptileHead (float3 p, thread float& eye)
+{
+    float3 q = float3 (abs (p.x), p.y, p.z);   // simetria esquerda/direita
+
+    // crânio alongado para trás e para cima
+    float3 c = p - float3 (0.0, 0.17, -0.20);
+    c.yz = rot2 (-0.55) * c.yz;
+    float d = rpEllipsoid (c, float3 (0.35, 0.40, 0.63));
+    // rosto / focinho
+    d = rpSmin (d, rpEllipsoid (p - float3 (0.0, -0.11, 0.16), float3 (0.265, 0.30, 0.30)), 0.18);
+    // maxilar estreito
+    d = rpSmin (d, rpEllipsoid (p - float3 (0.0, -0.355, 0.17), float3 (0.145, 0.12, 0.19)), 0.12);
+    // maçãs do rosto salientes
+    d = rpSmin (d, rpEllipsoid (q - float3 (0.19, -0.12, 0.18), float3 (0.09, 0.065, 0.12)), 0.08);
+    // arcadas por cima dos olhos
+    d = rpSmin (d, rpCapsule (q, float3 (0.04, 0.075, 0.37), float3 (0.25, 0.06, 0.24), 0.032), 0.06);
+    // cristas ósseas: da testa até atrás do crânio
+    d = rpSmin (d, rpCapsule (q, float3 (0.07, 0.15, 0.30), float3 (0.14, 0.52, -0.48), 0.028), 0.05);
+    d = rpSmin (d, rpCapsule (q, float3 (0.0, 0.25, 0.22), float3 (0.0, 0.62, -0.30), 0.022), 0.05);
+    // órbitas (escavadas)
+    float3 e = rpEyeSpace (q);
+    d = rpSmax (d, -rpEllipsoid (e, float3 (0.155, 0.083, 0.10)), 0.025);
+    // narinas em fenda
+    d = rpSmax (d, -rpEllipsoid (q - float3 (0.036, -0.215, 0.43), float3 (0.011, 0.026, 0.04)), 0.01);
+    // boca: um corte fino
+    d = rpSmax (d, -rpEllipsoid (p - float3 (0.0, -0.33, 0.335), float3 (0.11, 0.008, 0.06)), 0.01);
+    // pescoço e ombros (busto)
+    if (p.y < -0.12)
+    {
+        d = rpSmin (d, rpCapsule (p, float3 (0.0, -0.40, -0.08), float3 (0.0, -1.0, -0.12), 0.16), 0.12);
+        d = rpSmin (d, rpEllipsoid (p - float3 (0.0, -1.12, -0.12), float3 (0.62, 0.20, 0.30)), 0.22);
+    }
+
+    // espinhos: uma fila no alto do crânio, a apontar para trás
+    if (p.y > 0.15 && p.z < 0.25)
+    {
+        for (int i = 0; i < 5; ++i)
+        {
+            float fi = float (i);
+            float3 base = float3 (0.0, 0.50 + fi * 0.025 - fi * fi * 0.012, 0.12 - fi * 0.15);
+            float3 tip = base + float3 (0.0, 0.16 - fi * 0.018, -0.10);
+            float3 pa = p - base;
+            float3 ba = tip - base;
+            float h = clamp (dot (pa, ba) / dot (ba, ba), 0.0, 1.0);
+            d = rpSmin (d, length (pa - ba * h) - 0.034 * (1.0 - h * 0.92), 0.03);
+        }
+        // e dois chifres curtos atrás das cristas
+        d = rpSmin (d, rpCapsule (q, float3 (0.16, 0.42, -0.38), float3 (0.26, 0.58, -0.62), 0.022), 0.04);
+    }
+
+    eye = rpEllipsoid (e + float3 (0.0, 0.0, 0.02), float3 (0.138, 0.072, 0.08));
+    return d;
+}
+
+// Materiais: 0 pele · 1 olho · 2 corte da casca · 3 cabeça interior · 4 olho interior
+struct RpHit
+{
+    float d;
+    int mat;
+    float3 local;   // ponto nas coordenadas da cabeça atingida
+};
+
+RpHit reptileMap (float3 p, float open)
+{
+    RpHit h;
+    h.d = 1.0e9;
+    h.mat = 0;
+    h.local = p;
+    const float shell = 0.032;
+
+    if (open < 0.002)
+    {
+        // fechada: uma casca inteira (mais barato)
+        float eye;
+        float skin = reptileHead (p, eye);
+        float d = max (min (skin, eye), -(min (skin, eye) + shell));
+        h.d = d;
+        h.mat = eye < skin ? 1 : 0;
+        return h;
+    }
+
+    // aberta: duas metades que deslizam para os lados e rodam numa dobradiça atrás
+    for (int k = 0; k < 2; ++k)
+    {
+        float side = k == 0 ? -1.0 : 1.0;
+        float3 hp = p;
+        hp.x -= side * open * 0.30;
+        float3 hz = hp - float3 (0.0, 0.0, -0.75);
+        hz.xz = rot2 (side * open * 0.62) * hz.xz;
+        hp = hz + float3 (0.0, 0.0, -0.75);
+        hp.y -= open * 0.03;
+
+        float eye;
+        float skin = reptileHead (hp, eye);
+        float body = min (skin, eye);
+        float d = max (body, -(body + shell));   // casca oca
+        float cut = -side * hp.x;                 // fica só esta metade
+        d = max (d, cut);
+        if (d < h.d)
+        {
+            h.d = d;
+            h.mat = (cut > max (body, -(body + shell)) - 0.001) ? 2 : (eye < skin ? 1 : 0);
+            h.local = hp;
+        }
+    }
+
+    // cabeça interior: mais pequena, avança um pouco quando a casca abre
+    const float s = 0.74;
+    float3 ip = (p - float3 (0.0, 0.0, 0.05 + open * 0.12)) / s;
+    float ieye;
+    float iskin = reptileHead (ip, ieye) * s;
+    ieye *= s;
+    float di = min (iskin, ieye);
+    if (di < h.d)
+    {
+        h.d = di;
+        h.mat = ieye < iskin ? 4 : 3;
+        h.local = ip;
+    }
+    return h;
+}
+
+// Escamas hexagonais: devolve a distância à junta (0 = junta) e o id da escama
+float rpHexEdge (float2 uv, thread float2& id)
+{
+    const float2 s = float2 (1.0, 1.7320508);
+    float2 a = uv - s * floor (uv / s) - 0.5 * s;
+    float2 b = (uv - 0.5 * s) - s * floor ((uv - 0.5 * s) / s) - 0.5 * s;
+    float2 gv = dot (a, a) < dot (b, b) ? a : b;
+    id = uv - gv;
+    float2 g = abs (gv);
+    float hexd = max (dot (g, normalize (float2 (1.0, 1.7320508))), g.x);
+    return 0.5 - hexd;
+}
+
+float3 sceneReptile (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
+{
+    float t = U[0];
+    float beat = U[11] * U[20];
+    float acc = U[28];
+    float open = clamp (U[50], 0.0, 1.0);
+    float bass = U[6];
+    float2 sp = float2 (p.x, -p.y);                 // y para cima
+
+    // --- câmara: Rotação vira, Inclinação inclina, Zoom aproxima ------------
+    float recent = clamp (U[53], 0.0, 1.0);          // o rato mexeu-se há pouco?
+    float2 mouse = float2 (U[51], -U[52]);
+    float yaw = 0.32 * sin (t * 0.13) + U[17] * 0.75 + mouse.x * 0.35 * recent;
+    float pitch = (U[48] - 0.25) * 0.9 + 0.06 * sin (t * 0.11) - mouse.y * 0.2 * recent;
+    float dist = 4.1 - U[16] * 0.7 - beat * 0.05;
+    float3 ro = float3 (0.0, 0.0, dist);
+    float3 rd = normalize (float3 (sp, -1.75));
+
+    // --- fundo: estrelas --------------------------------------------------
+    float3 col = float3 (0.0);
+    {
+        float2 g = sp * 70.0;
+        float2 cell = floor (g);
+        float h = hash21 (cell);
+        float2 f = fract (g) - 0.5 - (float2 (hash21 (cell + 3.1), hash21 (cell + 7.7)) - 0.5) * 0.7;
+        float star = step (0.93, h) * exp (-dot (f, f) * 40.0);
+        float tw = 0.5 + 0.5 * sin (t * (1.0 + h * 3.0) + h * 40.0);
+        col += palette (C, U, 0.75 + h * 0.2, pal, hue) * star * (0.15 + 0.6 * tw * U[8]) * 0.6;
+    }
+
+    // --- colar de espinhos atrás da cabeça (abre com os graves e a Abertura)
+    {
+        float2 c = sp - float2 (0.0, -0.20);
+        float r = length (c);
+        float an = atan2 (c.x, c.y);                 // 0 = para cima
+        float spread = 1.35 + 0.35 * open + 0.25 * bass;
+        if (abs (an) < spread)
+        {
+            const float N = 23.0;
+            float k = (an / spread * 0.5 + 0.5) * N;
+            float idx = floor (k);
+            float fk = fract (k) - 0.5;
+            float e = specAt (S, idx / N);
+            float len = 0.42 + 0.10 * e + 0.08 * bass + 0.06 * open;
+            float spine = exp (-sq (fk / (0.035 + 0.02 * (1.0 - r / len)))) * smoothstep (len, len - 0.03, r) * smoothstep (0.18, 0.26, r);
+            float membrane = smoothstep (len * 0.92, len * 0.55, r) * smoothstep (0.18, 0.30, r) * (0.05 + 0.06 * e);
+            float edge = exp (-sq ((r - len * (0.93 + 0.05 * cos (fk * 6.28))) / 0.006)) * 0.4;
+            float3 fc = palette (C, U, 0.30 + idx / N * 0.25 + t * 0.005, pal, hue);
+            col += fc * (spine * (0.35 + 1.2 * e + 0.6 * beat) + membrane + edge * (0.3 + e));
+        }
+    }
+
+    // --- raymarching ------------------------------------------------------
+    // a cabeça vive num espaço rodado; o raio é levado para lá
+    float3 hro = rpRotX (rpRotY (ro, -yaw), -pitch);
+    float3 hrd = rpRotX (rpRotY (rd, -yaw), -pitch);
+    float bob = sin (t * 0.9) * 0.015 + bass * 0.02;
+    hro.y -= bob;
+
+    // esfera envolvente: os píxeis que nunca tocam a cabeça saltam o ciclo
+    const float3 bc = float3 (0.0, -0.25, -0.15);
+    float br = 1.40 + 0.55 * open;   // as metades abertas vão mais longe
+    float3 oc = hro - bc;
+    float bb = dot (oc, hrd);
+    float cc = dot (oc, oc) - br * br;
+    float disc = bb * bb - cc;
+
+    // anéis em órbita (inclinados), também no espaço da cabeça
+    float ringA = 0.45 + 0.25 * sin (t * 0.05);
+    float ringB = -0.7 + 0.2 * cos (t * 0.04);
+    float ringGlow = 0.0;
+    float ringHue = 0.0;
+
+    bool hit = false;
+    RpHit hh;
+    hh.mat = 0;
+    hh.local = float3 (0.0);
+    float tt = 0.0;
+    if (disc > 0.0)
+    {
+        tt = max (0.0, -bb - sqrt (disc));
+        float tEnd = -bb + sqrt (disc);
+        for (int i = 0; i < 80; ++i)
+        {
+            float3 pos = hro + hrd * tt;
+            hh = reptileMap (pos, open);
+
+            // anéis: dois toros finos; brilham perto do raio (tracejados pelo espetro)
+            float3 r1 = rpRotX (pos - float3 (0.0, -0.05, -0.15), ringA);
+            float3 r2 = rpRotX (rpRotY (pos - float3 (0.0, -0.05, -0.15), 0.9), ringB);
+            float d1 = rpTorus (r1, 1.05, 0.004);
+            float d2 = rpTorus (r2, 1.18, 0.004);
+            float a1 = atan2 (r1.z, r1.x) - t * 0.25;
+            float a2 = atan2 (r2.z, r2.x) + t * 0.18;
+            float dash1 = step (0.45, fract (a1 * 64.0 / 6.2831853));
+            float dash2 = 0.4 + 0.6 * step (0.7, fract (a2 * 32.0 / 6.2831853));
+            float e1 = specAt (S, fract (a1 / 6.2831853));
+            ringGlow += exp (-d1 * 90.0) * dash1 * (0.4 + e1 * 1.6) * 0.06;
+            ringGlow += exp (-d2 * 90.0) * dash2 * (0.3 + U[7]) * 0.05;
+            ringHue = a1;
+
+            if (hh.d < 0.0007 * (1.0 + tt))
+            {
+                hit = true;
+                break;
+            }
+            tt += min (hh.d, min (d1, d2) + 0.02) * 0.85;
+            if (tt > tEnd)
+                break;
+        }
+    }
+    else
+    {
+        // só os anéis (sem cabeça neste píxel): uma amostragem barata
+        for (int i = 0; i < 24; ++i)
+        {
+            float3 pos = hro + hrd * (dist - 1.6 + float (i) * 0.135);   // à volta da cabeça
+            float3 r1 = rpRotX (pos - float3 (0.0, -0.05, -0.15), ringA);
+            float3 r2 = rpRotX (rpRotY (pos - float3 (0.0, -0.05, -0.15), 0.9), ringB);
+            float a1 = atan2 (r1.z, r1.x) - t * 0.25;
+            float a2 = atan2 (r2.z, r2.x) + t * 0.18;
+            float e1 = specAt (S, fract (a1 / 6.2831853));
+            ringGlow += exp (-rpTorus (r1, 1.05, 0.004) * 90.0) * step (0.45, fract (a1 * 64.0 / 6.2831853)) * (0.4 + e1 * 1.6) * 0.09;
+            ringGlow += exp (-rpTorus (r2, 1.18, 0.004) * 90.0) * (0.4 + 0.6 * step (0.7, fract (a2 * 32.0 / 6.2831853))) * (0.3 + U[7]) * 0.075;
+        }
+    }
+    col += palette (C, U, 0.5 + ringHue * 0.02, pal, hue) * ringGlow * (0.6 + 0.8 * beat);
+
+    if (!hit)
+        return col * 0.9;
+
+    // --- luz e materiais --------------------------------------------------
+    float3 pos = hro + hrd * tt;
+    const float2 k2 = float2 (1.0, -1.0);
+    const float ne = 0.0015;
+    float3 n = normalize (k2.xyy * reptileMap (pos + k2.xyy * ne, open).d +
+                          k2.yyx * reptileMap (pos + k2.yyx * ne, open).d +
+                          k2.yxy * reptileMap (pos + k2.yxy * ne, open).d +
+                          k2.xxx * reptileMap (pos + k2.xxx * ne, open).d);
+    float3 L = normalize (float3 (-0.5, 0.65, 0.6));
+    float3 V = -hrd;
+    float diff = max (dot (n, L), 0.0);
+    float wrap = max (dot (n, L) * 0.5 + 0.5, 0.0);
+    float fres = pow (1.0 - max (dot (n, V), 0.0), 3.0);
+    float spec = pow (max (dot (reflect (-L, n), V), 0.0), 24.0);
+    float3 lp = hh.local;
+    float3 q = float3 (abs (lp.x), lp.y, lp.z);
+
+    // olhar: segue o rato; sem rato passeia e salta em alguns beats
+    float sacc = floor (U[24] * 0.5);
+    float2 wander = float2 (sin (t * 0.37 + U[27]) * 0.5 + (hash21 (float2 (sacc, 1.3)) - 0.5) * 0.6,
+                            cos (t * 0.29) * 0.3 + (hash21 (float2 (sacc, 7.1)) - 0.5) * 0.4);
+    float2 look = mix (wander, clamp (mouse * 2.2, float2 (-1.0), float2 (1.0)), float2 (recent));
+    // piscar: em alguns beats as pálpebras fecham por um instante
+    float blinkSeed = hash21 (float2 (floor (U[24]), 4.2));
+    float blink = (blinkSeed < 0.18) ? smoothstep (0.35, 0.9, U[11]) : 0.0;
+
+    float3 c3;
+    if (hh.mat == 0 || hh.mat == 3)
+    {
+        bool inner = hh.mat == 3;
+        // escamas: mapa cilíndrico à volta da cabeça
+        float2 suv = float2 (atan2 (lp.x, lp.z) * 4.2, lp.y * 13.0);
+        float2 sid;
+        float edgeD = rpHexEdge (suv, sid);
+        float sh = hash21 (sid);
+        float band = specAt (S, fract (sh + sid.y * 0.03));
+        float seam = exp (-sq (edgeD / 0.05));
+        float3 skin = palette (C, U, 0.25 + sh * 0.06 + q.y * 0.08, pal, hue);
+        float3 gold = palette (C, U, 0.50 + sh * 0.05, pal, hue);
+        // cristas e arcadas mais claras (onde a cabeça "dobra")
+        float ridge = smoothstep (0.55, 0.95, q.y + 0.4 * (q.z < 0.0 ? 1.0 : 0.0)) * 0.3;
+        if (!inner)
+        {
+            float bumps = 0.85 + 0.15 * smoothstep (0.0, 0.25, edgeD);   // relevo de cada escama
+            c3 = skin * (0.07 + 0.75 * diff * bumps + 0.18 * wrap) * (1.0 + ridge);
+            c3 += gold * seam * (0.10 + 1.6 * band * band + 0.8 * beat) * (0.5 + 0.5 * U[4] * 2.0);
+            c3 += palette (C, U, 0.75, pal, hue) * fres * (0.35 + 0.9 * U[8]);
+            c3 += float3 (1.0) * spec * 0.25;
+        }
+        else
+        {
+            // cabeça interior: cristal escuro com linhas de nível que correm
+            float lines = exp (-sq ((fract (lp.z * 22.0 - t * 0.6 - band * 0.3) - 0.5) / 0.06));
+            float lines2 = exp (-sq ((fract (lp.y * 30.0 + t * 0.2) - 0.5) / 0.05)) * 0.5;
+            float wake = smoothstep (0.15, 0.7, open);
+            c3 = palette (C, U, 0.0, pal, hue) * 0.4 * (0.2 + 0.8 * diff);
+            c3 += gold * (lines * (0.4 + 1.4 * band) + lines2 * U[7]) * (0.25 + 0.75 * wake);
+            c3 += palette (C, U, 0.62 + t * 0.01, pal, hue) * fres * (0.8 + 1.5 * wake * (0.5 + beat));
+        }
+    }
+    else if (hh.mat == 2)
+    {
+        // corte da casca: osso escuro com circuitos que acendem com os médios
+        float circ = exp (-sq ((fract (lp.y * 26.0 + lp.z * 9.0) - 0.5) / 0.05));
+        float3 bone = palette (C, U, 0.05, pal, hue) * 0.25;
+        c3 = bone * (0.3 + 0.7 * wrap) + palette (C, U, 0.5, pal, hue) * circ * (0.2 + 1.2 * U[7]) * open;
+    }
+    else
+    {
+        // olhos: íris luminosa, pupila em fenda vertical que fecha com o volume
+        bool inner = hh.mat == 4;
+        float3 e = rpEyeSpace (q);
+        float2 ep = e.xy / float2 (0.138, 0.072);        // -1..1 dentro da amêndoa
+        float2 lk = look * float2 (0.32, 0.25);
+        if (lp.x < 0.0)
+            lk.x = -lk.x;                                 // o olho esquerdo está espelhado
+        float2 d2 = ep - lk;
+        float rr = length (d2 * float2 (1.0, 0.75));
+        float slitW = mix (0.30, 0.05, clamp (U[4] * 1.6 + beat * 0.5, 0.0, 1.0)) * (inner ? 1.4 : 1.0);
+        float pupil = smoothstep (slitW, slitW * 0.6, abs (d2.x)) * smoothstep (0.95, 0.75, abs (d2.y));
+        float rays = 0.85 + 0.15 * sin (atan2 (d2.y, d2.x) * 26.0);
+        float3 iris = palette (C, U, 0.75 + rr * 0.06, pal, hue) * (1.9 - 1.1 * rr) * rays;
+        iris += palette (C, U, 0.5, pal, hue) * exp (-sq ((rr - 0.95) / 0.12)) * 0.6;   // aro dourado
+        float glow = inner ? (0.5 + 3.0 * smoothstep (0.2, 0.8, open) * (0.6 + beat)) : (0.9 + 0.8 * U[4] + 0.6 * beat);
+        c3 = iris * glow * (1.0 - pupil * 0.95);
+        c3 += float3 (1.0) * spec * 0.8;                 // reflexo molhado
+        // pálpebras
+        float lid = blink * (inner ? 0.0 : 1.0);
+        if (abs (ep.y) > 1.0 - lid * 1.05)
+            c3 = palette (C, U, 0.25, pal, hue) * (0.1 + 0.6 * diff);
+    }
+
+    // nevoeiro suave para o pescoço que desce para fora do quadro
+    float fade = smoothstep (-1.32, -0.95, lp.y);
+    col = mix (col, c3, float3 (fade));
+    return col * 0.9;
+}
+
 // Escolhe a cena pelo número
 float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
                    constant float* U, constant float* S, constant float* W, constant float* P,
@@ -1151,7 +1585,8 @@ float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
     if (scene == 4) return sceneGlass (p, U, S, pal, hue, C);
     if (scene == 5) return scenePollen (p, U, S, pal, hue, C);
     if (scene == 9) return sceneImage (uv, p, aspect, U, S, img, smp, pal, hue, C);
-    if (scene >= 12) return sceneTemple (p, U, S, pal, hue, C);
+    if (scene == 12) return sceneTemple (p, U, S, pal, hue, C);
+    if (scene >= 13) return sceneReptile (p, U, S, pal, hue, C);
 
     // geometria sagrada: inclinação 3D (U[48]) e estilo do traço (U[47])
     float2 tp = tiltPlane (p, U[48]);
@@ -1195,9 +1630,9 @@ fragment float4 mv_feedback (VSOut in [[stage_in]],
     float2 p = (uv - 0.5) * float2 (aspect, 1.0);
 
     // --- transformação do frame anterior -----------------------------------
-    // Na cena Imagem o movimento do feedback é muito mais suave, para a
-    // fotografia não "escorrer" (U[43] = quanto da cena Imagem está visível)
-    float calm = 1.0 - 0.9 * clamp (U[43], 0.0, 1.0);
+    // Nas cenas Imagem e Réptil o movimento do feedback é muito mais suave,
+    // para a imagem/cabeça não "escorrer" (U[49] = quanto dessas cenas está visível)
+    float calm = 1.0 - 0.9 * clamp (U[49], 0.0, 1.0);
     float zoom = U[16] * calm;
     float beat = U[11] * U[20];
     float acc = U[28] * U[20] * calm;

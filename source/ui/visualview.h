@@ -15,10 +15,11 @@ namespace Mugen {
 class MugenVisualizer;
 
 // Tamanho inicial e mínimo da janela (em pontos)
-constexpr int kViewDefaultWidth = 960;
-constexpr int kViewDefaultHeight = 680;
-constexpr int kViewMinWidth = 640;
-constexpr int kViewMinHeight = 440;
+// 0.0.10: abre quadrada, só com os visuais (o painel aparece com a tecla C)
+constexpr int kViewDefaultWidth = 720;
+constexpr int kViewDefaultHeight = 720;
+constexpr int kViewMinWidth = 480;
+constexpr int kViewMinHeight = 360;
 constexpr int kViewMaxWidth = 3840;
 constexpr int kViewMaxHeight = 2400;
 

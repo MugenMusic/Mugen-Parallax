@@ -59,6 +59,9 @@ enum ParamId : Steinberg::uint32
 	kParamLineStyle,   // estilo do traço da geometria sagrada
 	kParamTilt,        // inclinação 3D da geometria sagrada
 
+	// --- novos na 0.0.10 ---
+	kParamOpen,        // Abertura da cabeça na cena Réptil (0 fechada · 50% com a música · 100% aberta)
+
 	kNumParams
 };
 
@@ -88,10 +91,13 @@ struct ParamSpec
 
 // Opções das listas
 // 0.0.9: saíram Grelha, Onda, Raiz, Tinta e Flor da Vida → 13 cenas
-constexpr int kNumScenes = 13;
+// 0.0.10: nova cena Réptil no fim → 14 cenas
+constexpr int kNumScenes = 14;
 constexpr int kSceneImage = 9;     // índice da cena "Imagem"
+constexpr int kSceneReptile = 13;  // índice da cena "Réptil"
 
-// Até à 0.0.8 a lista de cenas foi sempre crescendo no fim (até 18 cenas).
+// Até à 0.0.8 a lista de cenas foi sempre crescendo no fim (até 18 cenas);
+// a 0.0.9 tinha 13 e a 0.0.10 junta a Réptil no fim.
 // Número de cenas guardadas por cada versão do estado do projeto:
 int legacySceneCount (int stateVersion);
 // Converte o número de uma cena da lista antiga (18) para a lista atual (13).

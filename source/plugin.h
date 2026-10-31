@@ -139,6 +139,12 @@ public:
 	void uiUndoRandom ();
 	uint32_t randomCount () const { return randomizer.count (); }
 
+	// ---- Estado da janela do editor (só a UI usa; dura enquanto o plugin existir)
+	bool uiPanelVisible = false;  // painel de controlos à vista?
+	bool uiPanelDocked = false;   // a janela cresceu para o painel caber por baixo?
+	int uiViewWidth = 720;        // último tamanho da janela do editor
+	int uiViewHeight = 720;
+
 private:
 	template <typename SampleType>
 	void processAudio (SampleType** in, SampleType** out, Steinberg::int32 numInChannels,

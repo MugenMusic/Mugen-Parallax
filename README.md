@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.9** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.10** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -26,7 +26,7 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 
 ## Cenas
 
-São **13**. Carrega em **Tab** (ou clica no nome da cena, no canto inferior esquerdo dos visuais) para abrir a **galeria de cenas**.
+São **14**. Carrega em **Tab** (ou clica no nome da cena, no canto inferior esquerdo dos visuais) para abrir a **galeria de cenas**.
 
 - **1 · Túnel** — contorno espetral circular que o feedback transforma em túnel infinito
 - **2 · Nébula** — nuvens de ruído fractal que respiram com o volume
@@ -44,6 +44,12 @@ São **13**. Carrega em **Tab** (ou clica no nome da cena, no canto inferior esq
 - **12 · Toro** — círculos que passam todos pelo centro, em perspetiva e em duas camadas contrárias. Cada acento muda o número de círculos (12 a 30); os beats soltam anéis para fora.
 - **13 · Templo** — geometria sagrada em **3D a sério**: um fractal de dobras com simetria octaédrica, visto num túnel caleidoscópico em que se mergulha sem fim. Luz nas arestas, nevoeiro e brilho. Os graves aceleram a viagem, os beats acendem a luz, os acentos reconstroem a arquitetura. É a cena mais pesada para a GPU.
 
+**Futurista**
+
+- **14 · Réptil** — a cabeça de um alienígena reptiliano em **3D**: crânio alongado com cristas e espinhos, pele de escamas cujas juntas brilham com o espetro, olhos em amêndoa com **pupila em fenda** que fecha quando o som fica forte, **seguem o rato** (e passeiam sozinhos e piscam em alguns beats quando não mexes no rato). A cabeça é uma casca que **se abre ao meio** e lá dentro está **outra cabeça**, cristalina, com linhas de luz e olhos incandescentes que acordam quando a casca abre. Por trás, um **colar de espinhos** de lagarto que se abre com os graves, dois **anéis de dados em órbita** (que passam por trás da cabeça) e estrelas.
+  - **Abertura** (controlo novo): 0% = sempre fechada · **50% = abre sozinha com a música** (cada acento forte/"drop" abre-a e ela volta a fechar devagar; graves fortes entreabrem-na) · 100% = sempre aberta. Desenha-o na automação da DAW para abrir a cabeça num momento exato.
+  - **Rotação** vira a cabeça, **Inclinação** inclina-a, **Zoom** aproxima. Nesta cena o feedback é mais calmo para a cabeça não escorrer.
+
 **Traço e Inclinação** (para a geometria sagrada: Yantra, Áurea, Metatron, Toro)
 
 - **Traço**: Clássico (linha fina), **Néon** (núcleo + brilho largo, por defeito), **Giz** (grão de pó), **Ouro** (metal dourado com halo) e **Tinta** (traço cheio e firme).
@@ -53,6 +59,13 @@ São **13**. Carrega em **Tab** (ou clica no nome da cena, no canto inferior esq
 **Imagem**
 
 - **10 · Imagem** — a tua imagem, com 8 tratamentos (controlo **Imagem**): Respirar, Mosaico (hexágonos), Relevo (luz a passar), Pontilhismo (pontos que rodam a cada beat), Líquido, **Droste** (a imagem dentro de si mesma, em espiral para dentro), **Estilhaços** (parte-se em vidro e os kicks afastam os cacos) e **Caleidoscópio** (espelhos com a imagem a deslizar por dentro). **Os controlos mexem na imagem**: Zoom (afastar mostra-a em espelho, tipo caleidoscópio), Rotação (faz rodar), Distorção (ondula), Matiz (roda as cores), **Tingir** (pinta-a com a Paleta), Reação ao beat, Feedback (rastos quando se mexe), além de Simetria, Glitch, Lentes, Grão e Brilho. Com o Brilho por defeito e Tingir a 0, as cores ficam iguais às do ficheiro.
+
+### Janela: só visuais, painel com a tecla C
+
+- O plugin abre numa **janela quadrada só com os visuais**, sem controlos.
+- **C** (ou o botão **⚙ Controlos** no canto inferior direito dos visuais) mostra o painel de controlos: a janela **cresce para baixo** e os visuais ficam do mesmo tamanho. **C** outra vez (ou **⌄ Esconder**) volta à janela quadrada.
+- Se a DAW não deixar o plugin mudar o tamanho da janela, o painel aparece **por cima** da parte de baixo dos visuais, meio transparente.
+- O plugin lembra-se do tamanho da janela e se o painel estava aberto enquanto o projeto estiver aberto.
 
 ### Galeria de cenas (Tab)
 
@@ -70,6 +83,7 @@ São **13**. Carrega em **Tab** (ou clica no nome da cena, no canto inferior esq
 | ← / → | cena anterior / seguinte (salta a Imagem se não houver imagem) |
 | D | 🎲 aleatório (tudo) |
 | ⇧D | 🎲 só a imagem |
+| C | mostra/esconde o painel de controlos |
 | Esc / Enter | fecha a galeria |
 
 No **Palco** funcionam também ← → e D (F continua a ser ecrã inteiro).
@@ -103,7 +117,7 @@ O plugin tem uma entrada MIDI. O controlo **Notas MIDI** escolhe o que as notas 
 | Modo | O que fazem as notas (em qualquer oitava) |
 |---|---|
 | Off | nada |
-| Cenas | Dó=Túnel · Dó#=Nébula · Ré=Órbita · Ré#=Maré · Mi=Vitral · Fá=Pólen · Fá#=Sólidos · Sol=Yantra · Sol#=Áurea · Lá=Imagem · **Lá#=cena anterior** · **Si=cena seguinte**. Na oitava alta (MIDI 84 e acima = **Dó5** no Ableton): Dó=Metatron · Dó#=Toro · Ré=Templo (as outras notas dessa oitava funcionam como nas outras oitavas) |
+| Cenas | Dó=Túnel · Dó#=Nébula · Ré=Órbita · Ré#=Maré · Mi=Vitral · Fá=Pólen · Fá#=Sólidos · Sol=Yantra · Sol#=Áurea · Lá=Imagem · **Lá#=cena anterior** · **Si=cena seguinte**. Na oitava alta (MIDI 84 e acima = **Dó5** no Ableton): Dó=Metatron · Dó#=Toro · Ré=Templo · Ré#=Réptil (as outras notas dessa oitava funcionam como nas outras oitavas) |
 | Memórias | Dó, Dó#, Ré, Ré#, Mi, Fá, Fá#, Sol = memórias A…H (memórias vazias são ignoradas) |
 | Só pulsos | as notas só dão pulsos |
 
@@ -163,16 +177,16 @@ Todos os controlos são automatizáveis na DAW. **Duplo-clique** ou **Alt + cliq
   - Letras brancas = memória com look; cinzentas = vazia; botão aceso = memória atual.
 - **Transição** (controlo no painel): Corte, 1 tempo, 2 tempos, 1, 2, 4 ou 8 compassos. Segue o tempo da DAW (ou o BPM estimado, ou 120). Durante a transição as **cenas e paletas fundem-se** e as lentes trocam suavemente; o canto mostra "Transição → …  %".
 - **Automação**: na DAW aparece o parâmetro **Memória** (Manual, A…H). Desenha-o no arranjo para mudar de look nas secções da música. "Manual" não muda nada.
-- **Biblioteca** (menu): 15 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
+- **Biblioteca** (menu): 17 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
   `~/Library/Application Support/Mugen/Mugen Visualizer/Presets/` (formato `.mvpreset`, texto simples — podes copiá-los para outro Mac). "Abrir pasta dos presets" abre-a no Finder.
-- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Jardim Mugen, Pólen Dourado, Sólidos em Órbita, Yantra Dourado, Girassol Áureo, Metatron Vivo, Toro de Luz, Templo Infinito, Medalha de Ouro, Quadro de Giz.
+- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Jardim Mugen, Pólen Dourado, Sólidos em Órbita, Yantra Dourado, Girassol Áureo, Metatron Vivo, Toro de Luz, Templo Infinito, Medalha de Ouro, Quadro de Giz, **Réptil Ancestral**, **Xeno Néon**.
 - Presets e memórias guardados com versões antigas continuam a abrir; se usavam uma cena que saiu, passam para a mais parecida (ver Histórico).
 
 > Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena, Modo seguro, Notas MIDI e Aleatório (gatilho).
 
 ### Janela Palco
 
-O botão **Abrir Palco** abre uma janela só com os visuais. Arrasta-a para o segundo ecrã ou projetor e carrega em **F** (ou duplo-clique) para ecrã inteiro; **Esc** sai. O cursor esconde-se sozinho. Enquanto o Palco está aberto, a pré-visualização no plugin baixa para 30 fps para poupar a GPU. Fechar o plugin fecha também o Palco.
+O botão **Abrir Palco** (no painel de controlos — carrega em **C** para o ver) abre uma janela só com os visuais. Arrasta-a para o segundo ecrã ou projetor e carrega em **F** (ou duplo-clique) para ecrã inteiro; **Esc** sai. O cursor esconde-se sozinho. Enquanto o Palco está aberto, a pré-visualização no plugin baixa para 30 fps para poupar a GPU. Fechar o plugin fecha também o Palco.
 
 > O Modo seguro reduz flashes mas não é uma garantia médica. Em público, avisa que há luzes intermitentes.
 
@@ -224,6 +238,7 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.10** — cena **Réptil**: cabeça de alienígena reptiliano em 3D que se abre ao meio e revela outra cabeça lá dentro, olhos que seguem o rato, colar de espinhos e anéis em órbita; controlo **Abertura**; 2 presets Mugen novos; o plugin abre numa **janela quadrada só com visuais** e o painel aparece/esconde com **C** ou com o botão ⚙ Controlos. Projetos da 0.0.9 abrem com a mesma cena.
 - **0.0.9** — **galeria de cenas** (Tab) com pré-visualizações ao vivo de todas as cenas, faixa "‹ cena ›" por cima dos visuais e teclas (← → D ⇧D Tab Esc), também no Palco; saíram as cenas **Grelha, Onda, Raiz, Tinta e Flor da Vida** (ficam 13); os shaders passam a ser compilados uma só vez e partilhados por todas as vistas. **O pincel continua**: desenhar com o rato/caneta funciona em todas as cenas. Projetos, memórias e presets antigos abrem na mesma: Grelha → Vitral, Onda → Maré, Raiz → Pólen, Tinta → Nébula, Flor da Vida → Metatron. Presets Mugen dessas cenas saíram (ficam 15); Quadro de Giz passou para a Áurea.
 - **0.0.8** — cena 3D Templo (raymarching); Traço (Clássico, Néon, Giz, Ouro, Tinta) e Inclinação 3D para a geometria sagrada, com rede de fundo; 3 tratamentos de imagem novos (Droste, Estilhaços, Caleidoscópio); botão 🎲 Imagem (aleatório só da imagem); 3 presets Mugen novos. Projetos da 0.0.7 abrem com a mesma cena e o mesmo tratamento de imagem.
 - **0.0.7** — a imagem passa a obedecer aos controlos (Zoom, Rotação, Distorção, Matiz e o novo Tingir); geometria sagrada muito mais complexa (Flor da Vida, Sólidos, Yantra, Áurea); cenas Metatron e Toro; botão 🎲 Aleatório sem repetições, com modos e Desfazer; parâmetro Aleatório (gatilho) para a DAW; 2 presets Mugen novos.

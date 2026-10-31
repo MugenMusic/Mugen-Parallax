@@ -48,7 +48,8 @@ bool parseHexColor (const std::string& v, uint32_t& out)
 //------------------------------------------------------------------------------
 // Presets de fábrica. Os valores das listas são o número da opção:
 //   scene:    0 Túnel 1 Nébula 2 Órbita 3 Maré 4 Vitral 5 Pólen 6 Sólidos 7 Yantra
-//             8 Áurea 9 Imagem 10 Metatron 11 Toro 12 Templo
+//             8 Áurea 9 Imagem 10 Metatron 11 Toro 12 Templo 13 Réptil
+//   open:     Abertura da cabeça na Réptil (0 fechada · 0.5 com a música · 1 aberta)
 //   linestyle: 0 Clássico 1 Néon 2 Giz 3 Ouro 4 Tinta     tilt: 0..1 (inclinação 3D)
 //   palette:  0 Espectro 1 Mono 2 Neon 3 Térmico 4 Personalizada
 //   symmetry: 0 Off 1 "2" 2 "3" 3 "4" 4 "5" 5 "6" 6 "8" 7 "12"
@@ -113,6 +114,14 @@ const FactoryEntry kFactory[] = {
 	  "scene=8\npalette=1\nsymmetry=0\nsmoothing=0.45\nfeedback=0.70\nzoom=0.51\nrotation=0.50\n"
 	  "warp=0.00\nglitch=0.00\nbeat=0.60\nhue=0.55\nbrightness=0.60\nlens=0\nlensamount=0.30\ngrain=0.30\n"
 	  "linestyle=2\ntilt=0.0\n" },
+	{ "Réptil Ancestral",
+	  "scene=13\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.30\nzoom=0.52\nrotation=0.50\n"
+	  "warp=0.00\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.62\nlens=1\nlensamount=0.25\ngrain=0.12\n"
+	  "tilt=0.25\nopen=0.50\ncolor1=#06040E\ncolor2=#4B23A8\ncolor3=#F0B23C\ncolor4=#C8FF7A\n" },
+	{ "Xeno Néon",
+	  "scene=13\npalette=2\nsymmetry=0\nsmoothing=0.40\nfeedback=0.45\nzoom=0.55\nrotation=0.56\n"
+	  "warp=0.10\nglitch=0.10\nbeat=0.80\nhue=0.00\nbrightness=0.62\nlens=3\nlensamount=0.35\ngrain=0.05\n"
+	  "tilt=0.32\nopen=0.75\n" },
 };
 
 constexpr int kNumFactory = static_cast<int> (sizeof (kFactory) / sizeof (kFactory[0]));

@@ -28,9 +28,12 @@ namespace {
 constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
 // Versões do estado guardado no projeto:
 //   1 = 0.0.1   2 = 0.0.2 (mais cenas)   3 = 0.0.3 (mais paletas + cores personalizadas)
+//   4 = 0.0.4 (memórias A–H)
 // Projetos antigos são convertidos ao abrir.
-constexpr int32 kStateVersion = 3;
-constexpr int32 kColorsMagic = 0x4D474331; // 'MGC1'
+constexpr int32 kStateVersion = 4;
+constexpr int32 kColorsMagic = 0x4D474331;   // 'MGC1'
+constexpr int32 kMemoriesMagic = 0x4D474D31; // 'MGM1'
+constexpr int32 kMaxLookText = 64 * 1024;
 
 double nowSeconds ()
 {
@@ -224,6 +227,17 @@ tresult PLUGIN_API MugenVisualizer::process (ProcessData& data)
 			    queue->getPoint (points - 1, offset, value) == kResultTrue)
 			{
 				audioParams[id].store (value, std::memory_order_relaxed);
+				if (id == kParamMemory)
+				{
+					// avisar a thread principal (não se pode mexer noutros parâmetros aqui)
+					const int idx = normToIndex (value, kNumMemoryItems);
+					if (idx != processMemory.load (std::memory_order_relaxed))
+					{
+						processMemory.store (idx, std::memory_order_relaxed);
+						pendingMemory.store (idx, std::memory_order_relaxed);
+						pendingSeq.fetch_add (1, std::memory_order_release);
+					}
+				}
 			}
 		}
 	}
@@ -335,6 +349,14 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 	}
 	for (int k = 0; k < kNumCustomColors; ++k)
 		customColors[k].store (kDefaultCustomColors[k], std::memory_order_relaxed);
+	{
+		std::lock_guard<std::mutex> lock (memMutex);
+		for (int k = 0; k < kNumMemories; ++k)
+		{
+			memoryUsed[k] = false;
+			memories[k] = Look ();
+		}
+	}
 
 	for (int32 i = 0; i < count; ++i)
 	{
@@ -374,6 +396,41 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 			}
 		}
 	}
+
+	// Memórias A–H (a partir da versão 4), cada uma em texto de preset
+	if (version >= 4)
+	{
+		int32 mmagic = 0, mcount = 0;
+		if (s.readInt32 (mmagic) && mmagic == kMemoriesMagic && s.readInt32 (mcount) && mcount >= 0 &&
+		    mcount <= 64)
+		{
+			std::lock_guard<std::mutex> lock (memMutex);
+			for (int32 k = 0; k < mcount; ++k)
+			{
+				int32 len = 0;
+				if (!s.readInt32 (len) || len < 0 || len > kMaxLookText)
+					break;
+				std::string text (static_cast<size_t> (len), '\0');
+				int32 got = 0;
+				if (len > 0 && (s.getStream ()->read (&text[0], len, &got) != kResultOk || got != len))
+					break;
+				Look look;
+				if (k < kNumMemories && len > 0 && parseLook (text, look))
+				{
+					memories[k] = look;
+					memoryUsed[k] = true;
+				}
+			}
+		}
+	}
+
+	// A memória guardada no projeto já está aplicada (os parâmetros são esses)
+	const int mem = normToIndex (audioParams[kParamMemory].load (), kNumMemoryItems);
+	processMemory.store (mem);
+	pendingMemory.store (mem);
+	appliedMemory = mem;
+	handledSeq = pendingSeq.load ();
+	morphActive = false;
 	return kResultOk;
 }
 
@@ -395,6 +452,19 @@ tresult PLUGIN_API MugenVisualizer::getState (IBStream* state)
 	s.writeInt32 (kNumCustomColors);
 	for (int k = 0; k < kNumCustomColors; ++k)
 		s.writeInt32 (static_cast<int32> (customColors[k].load (std::memory_order_relaxed)));
+
+	s.writeInt32 (kMemoriesMagic);
+	s.writeInt32 (kNumMemories);
+	{
+		std::lock_guard<std::mutex> lock (memMutex);
+		for (int k = 0; k < kNumMemories; ++k)
+		{
+			const std::string text = memoryUsed[k] ? serializeLook (memories[k]) : std::string ();
+			s.writeInt32 (static_cast<int32> (text.size ()));
+			if (!text.empty ())
+				state->write (const_cast<char*> (text.data ()), static_cast<int32> (text.size ()), nullptr);
+		}
+	}
 	return kResultOk;
 }
 
@@ -415,8 +485,265 @@ void MugenVisualizer::uiSetCustomColor (int index, uint32_t rgb)
 		return;
 	// As cores não são parâmetros: avisar a DAW de que o projeto mudou
 	// (para perguntar se queres guardar ao fechar).
+	markDirty ();
+}
+
+void MugenVisualizer::markDirty ()
+{
 	if (componentHandler2)
 		componentHandler2->setDirty (true);
+}
+
+//==============================================================================
+//  LOOKS: memórias, presets e transição
+//==============================================================================
+namespace {
+inline float easeInOut (double x)
+{
+	x = std::clamp (x, 0.0, 1.0);
+	return static_cast<float> (x * x * (3.0 - 2.0 * x));
+}
+} // namespace
+
+double MugenVisualizer::transitionSeconds () const
+{
+	const int idx = normToIndex (uiParam (kParamTransition), kNumTransitions);
+	const TransitionLength& len = kTransitionLengths[idx];
+	if (len.beats <= 0.0 && len.bars <= 0.0)
+		return 0.0;
+
+	// tempo: o da DAW se existir; senão o estimado; senão 120 BPM
+	double tempo = 120.0;
+	double barLen = 4.0;
+	{
+		std::lock_guard<std::mutex> lock (uiFetchMutex);
+		if (uiFrameCache.hostTransportValid && uiFrameCache.hostTempo > 1.0)
+		{
+			tempo = uiFrameCache.hostTempo;
+			if (uiFrameCache.hostBarLength > 0.0)
+				barLen = uiFrameCache.hostBarLength;
+		}
+		else if (uiFrameCache.bpmEstimate > 1.f)
+		{
+			tempo = uiFrameCache.bpmEstimate;
+		}
+	}
+	const double quarters = len.beats + len.bars * barLen;
+	return std::clamp (quarters * 60.0 / tempo, 0.05, 120.0);
+}
+
+float MugenVisualizer::uiMorphProgress () const
+{
+	if (!morphActive || morphDuration <= 0.0)
+		return -1.f;
+	const double x = (clockSeconds () - morphStart) / morphDuration;
+	return x >= 1.0 ? -1.f : static_cast<float> (std::max (0.0, x));
+}
+
+MugenVisualizer::MorphView MugenVisualizer::uiMorphView (ParamId id) const
+{
+	MorphView v;
+	v.to = uiParam (id);
+	v.from = v.to;
+	if (!morphActive || id >= kNumParams || !paramInLook (id) || morphDuration <= 0.0)
+		return v;
+	const double x = (clockSeconds () - morphStart) / morphDuration;
+	if (x >= 1.0)
+		return v;
+	v.from = morphFrom[id];
+	v.t = easeInOut (x);
+	v.active = true;
+	return v;
+}
+
+double MugenVisualizer::uiDisplayParam (ParamId id) const
+{
+	const MorphView v = uiMorphView (id);
+	if (!v.active)
+		return v.to;
+	const ParamKind kind = paramSpec (id).kind;
+	if (kind == ParamKind::List || kind == ParamKind::Toggle)
+		return v.t < 0.5f ? v.from : v.to;
+	if (kind == ParamKind::Degrees)
+	{
+		// matiz: pelo caminho mais curto à volta do círculo
+		double d = v.to - v.from;
+		if (d > 0.5)
+			d -= 1.0;
+		else if (d < -0.5)
+			d += 1.0;
+		double r = v.from + d * v.t;
+		r -= std::floor (r);
+		return r;
+	}
+	return v.from + (v.to - v.from) * v.t;
+}
+
+uint32_t MugenVisualizer::uiDisplayColor (int index) const
+{
+	const uint32_t to = customColor (index);
+	const float p = uiMorphProgress ();
+	if (p < 0.f || index < 0 || index >= kNumCustomColors)
+		return to;
+	const float t = easeInOut (p);
+	const uint32_t from = morphFromColors[index];
+	uint32_t out = 0;
+	for (int sh = 0; sh <= 16; sh += 8)
+	{
+		const double a = (from >> sh) & 0xFFu;
+		const double b = (to >> sh) & 0xFFu;
+		out |= static_cast<uint32_t> (std::lround (a + (b - a) * t)) << sh;
+	}
+	return out;
+}
+
+Look MugenVisualizer::captureLook () const
+{
+	Look look;
+	for (int i = 0; i < static_cast<int> (kNumParams); ++i)
+	{
+		const ParamId id = static_cast<ParamId> (i);
+		if (!paramInLook (id))
+			continue;
+		look.values[i] = uiParam (id);
+		look.has[i] = true;
+	}
+	for (int k = 0; k < kNumCustomColors; ++k)
+		look.colors[k] = customColor (k);
+	look.hasColors = true;
+	return look;
+}
+
+void MugenVisualizer::setParamFromUI (ParamId id, double value)
+{
+	value = std::clamp (value, 0.0, 1.0);
+	if (std::fabs (uiParam (id) - value) < 1.0e-9)
+		return;
+	beginEdit (id);
+	setParamNormalized (id, value);
+	performEdit (id, value);
+	endEdit (id);
+}
+
+void MugenVisualizer::uiApplyLook (const Look& look, bool morph, const std::string& label)
+{
+	// 1) fotografar o que se vê AGORA (pode estar a meio de outra transição)
+	const double seconds = morph ? transitionSeconds () : 0.0;
+	if (seconds > 0.0)
+	{
+		for (int i = 0; i < static_cast<int> (kNumParams); ++i)
+			morphFrom[i] = uiDisplayParam (static_cast<ParamId> (i));
+		for (int k = 0; k < kNumCustomColors; ++k)
+			morphFromColors[k] = uiDisplayColor (k);
+	}
+
+	// 2) mudar os parâmetros (a DAW vê os valores novos)
+	for (int i = 0; i < static_cast<int> (kNumParams); ++i)
+	{
+		const ParamId id = static_cast<ParamId> (i);
+		if (paramInLook (id))
+			setParamFromUI (id, look.valueOrDefault (id));
+	}
+	if (look.hasColors)
+	{
+		for (int k = 0; k < kNumCustomColors; ++k)
+			uiSetCustomColor (k, look.colors[k]);
+	}
+
+	// 3) arrancar a transição visual
+	morphLabel = label;
+	morphActive = seconds > 0.0;
+	morphStart = clockSeconds ();
+	morphDuration = seconds;
+}
+
+bool MugenVisualizer::memoryFilled (int slot) const
+{
+	if (slot < 0 || slot >= kNumMemories)
+		return false;
+	std::lock_guard<std::mutex> lock (memMutex);
+	return memoryUsed[slot];
+}
+
+int MugenVisualizer::currentMemory () const
+{
+	return normToIndex (uiParam (kParamMemory), kNumMemoryItems);
+}
+
+void MugenVisualizer::uiStoreMemory (int slot, bool select)
+{
+	if (slot < 0 || slot >= kNumMemories)
+		return;
+	Look look = captureLook ();
+	look.name = std::string ("Memória ") + kMemoryNames[slot + 1];
+	{
+		std::lock_guard<std::mutex> lock (memMutex);
+		memories[slot] = look;
+		memoryUsed[slot] = true;
+	}
+	if (select)
+	{
+		appliedMemory = slot + 1;
+		setParamFromUI (kParamMemory, indexToNorm (slot + 1, kNumMemoryItems));
+	}
+	markDirty ();
+}
+
+void MugenVisualizer::uiClearMemory (int slot)
+{
+	if (slot < 0 || slot >= kNumMemories)
+		return;
+	{
+		std::lock_guard<std::mutex> lock (memMutex);
+		memories[slot] = Look ();
+		memoryUsed[slot] = false;
+	}
+	if (currentMemory () == slot + 1)
+	{
+		appliedMemory = 0;
+		setParamFromUI (kParamMemory, 0.0);
+	}
+	markDirty ();
+}
+
+void MugenVisualizer::uiRecallMemory (int slot)
+{
+	if (slot < 0 || slot >= kNumMemories)
+		return;
+	Look look;
+	{
+		std::lock_guard<std::mutex> lock (memMutex);
+		if (!memoryUsed[slot])
+			return;
+		look = memories[slot];
+	}
+	uiApplyLook (look, true, std::string ("Memória ") + kMemoryNames[slot + 1]);
+	appliedMemory = slot + 1;
+	// registar na DAW (fica na automação se estiveres a gravar)
+	setParamFromUI (kParamMemory, indexToNorm (slot + 1, kNumMemoryItems));
+}
+
+void MugenVisualizer::uiPollAutomation ()
+{
+	const uint32_t seq = pendingSeq.load (std::memory_order_acquire);
+	if (seq == handledSeq)
+		return;
+	handledSeq = seq;
+	const int idx = pendingMemory.load (std::memory_order_relaxed);
+	if (idx == appliedMemory)
+		return;
+	appliedMemory = idx;
+	if (idx < 1 || idx > kNumMemories)
+		return; // "Manual": não muda nada
+
+	Look look;
+	{
+		std::lock_guard<std::mutex> lock (memMutex);
+		if (!memoryUsed[idx - 1])
+			return;
+		look = memories[idx - 1];
+	}
+	uiApplyLook (look, true, std::string ("Memória ") + kMemoryNames[idx]);
 }
 
 //------------------------------------------------------------------------------

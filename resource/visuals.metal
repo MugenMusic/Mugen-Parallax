@@ -21,7 +21,8 @@
 //   20 reação beat    21 matiz(0..1)   22 brilho        23 largura estéreo
 //   24 contador beats 25 fase dos graves 26 sinal presente 27 semente do acento
 //   28 pulso do acento 29 ângulo de rotação sincronizado 30 modo seguro 31 lente
-//   32 intensidade da lente 33 grão 34 contador de frames 35..39 reservados
+//   32 intensidade da lente 33 grão 34 contador de frames
+//   35 cena de destino 36 fusão de cenas 37 paleta de destino 38 fusão de paletas 39 reservado
 //  buffer 1: 64 bandas   buffer 2: 256 pontos de onda   buffer 3: 64 picos
 //  buffer 4: 8 ondulações (x, y, nascimento, força) para a cena Maré
 //  buffer 5 (feedback) / buffer 1 (post): 4 cores da paleta Personalizada (float4)
@@ -103,7 +104,7 @@ float3 hueRotate (float3 c, float angle)
     return c * ca + cross (k, c) * sa + k * dot (k, c) * (1.0 - ca);
 }
 
-float3 palette (constant float4* C, float x, int mode, float hue)
+float3 paletteRaw (constant float4* C, float x, int mode, float hue)
 {
     x = fract (x);
     if (mode == 0) // Espectro: arco-íris completo
@@ -132,6 +133,18 @@ float3 palette (constant float4* C, float x, int mode, float hue)
     float f = smoothstep (0.0, 1.0, fract (k));
     float3 c = mix (C[i0].rgb, C[i1].rgb, float3 (f));
     return max (hueRotate (c, hue * 6.2831853), float3 (0.0)) * 1.25;
+}
+
+// Paleta com fusão: durante uma transição de look mistura a paleta antiga
+// (U[13]) com a nova (U[37]) segundo U[38].
+float3 palette (constant float4* C, constant float* U, float x, int mode, float hue)
+{
+    float3 a = paletteRaw (C, x, mode, hue);
+    float m = U[38];
+    if (m <= 0.001)
+        return a;
+    float3 b = paletteRaw (C, x, int (U[37] + 0.5), hue);
+    return mix (a, b, float3 (m));
 }
 
 float specAt (constant float* s, float t)
@@ -174,15 +187,15 @@ float3 sceneTunnel (float2 p, constant float* U, constant float* S, int pal, flo
     float lobes = 3.0 + fmod (seed, 5.0); // cada acento muda o número de "pétalas"
     float rr = 0.10 + 0.05 * U[4] + 0.30 * s + 0.025 * sin (a * lobes + seed * 1.3) * (0.5 + s);
     float line = glowLine (r - rr, 0.004 + 0.012 * U[5]);
-    float3 col = palette (C, ta * 0.8 + t * 0.03 + U[9] * 0.5, pal, hue) * line * (0.5 + 1.4 * s);
+    float3 col = palette (C, U, ta * 0.8 + t * 0.03 + U[9] * 0.5, pal, hue) * line * (0.5 + 1.4 * s);
 
     // onda de choque que sai do centro em cada acento forte
     float acc = U[28];
-    col += palette (C, seed * 0.13, pal, hue) * glowLine (r - (0.08 + (1.0 - acc) * 0.7), 0.012) * acc * 1.5;
+    col += palette (C, U, seed * 0.13, pal, hue) * glowLine (r - (0.08 + (1.0 - acc) * 0.7), 0.012) * acc * 1.5;
 
     // núcleo que pisca com os beats
     float core = exp (-r * r / (0.0015 + 0.02 * beat));
-    col += palette (C, t * 0.1 + 0.5, pal, hue) * core * beat * 1.6;
+    col += palette (C, U, t * 0.1 + 0.5, pal, hue) * core * beat * 1.6;
     return col;
 }
 
@@ -197,7 +210,7 @@ float3 sceneNebula (float2 p, constant float* U, int pal, float hue, constant fl
     float n = fbm (q + float2 (tt, -tt * 0.7) + 0.6 * warpv);
     float thr = 0.60 - U[4] * 0.32 - beat * 0.08;
     float m = smoothstep (thr, thr + 0.12, n);
-    float3 col = palette (C, n * 1.3 + U[9] * 0.6 + t * 0.02, pal, hue) * m * (0.15 + 0.8 * U[7] + 0.6 * U[6]);
+    float3 col = palette (C, U, n * 1.3 + U[9] * 0.6 + t * 0.02, pal, hue) * m * (0.15 + 0.8 * U[7] + 0.6 * U[6]);
 
     // faíscas nos agudos
     float sp = step (0.986 - U[8] * 0.02, hash21 (floor (q * 90.0) + floor (t * 24.0)));
@@ -226,8 +239,8 @@ float3 sceneLattice (float2 p, float aspect, constant float* U, constant float* 
     float dotv = 1.0 - smoothstep (rad - 0.06, rad, length (f + jitter));
 
     float edge = max (smoothstep (0.47, 0.5, abs (f.x)), smoothstep (0.47, 0.5, abs (f.y)));
-    float3 col = palette (C, d * 0.7 + h * 0.2 + t * 0.02, pal, hue) * dotv * (0.3 + s);
-    col += palette (C, 0.5 + t * 0.05, pal, hue) * edge * U[8] * 0.35;
+    float3 col = palette (C, U, d * 0.7 + h * 0.2 + t * 0.02, pal, hue) * dotv * (0.3 + s);
+    col += palette (C, U, 0.5 + t * 0.05, pal, hue) * edge * U[8] * 0.35;
     return col;
 }
 
@@ -249,11 +262,11 @@ float3 sceneOrbit (float2 p, constant float* U, constant float* S, constant floa
     float outer = inner + 0.03 + 0.30 * s;
     float shape = smoothstep (0.0, 0.12, bf) * (1.0 - smoothstep (0.88, 1.0, bf));
     float bar = step (inner, r) * step (r, outer) * shape;
-    float3 col = palette (C, bi / bars + t * 0.02, pal, hue) * bar * (0.3 + s);
+    float3 col = palette (C, U, bi / bars + t * 0.02, pal, hue) * bar * (0.3 + s);
 
     // marca do pico
     float pr = inner + 0.03 + 0.30 * pk;
-    col += palette (C, bi / bars + 0.5, pal, hue) * glowLine (r - pr, 0.003) * shape * 0.8;
+    col += palette (C, U, bi / bars + 0.5, pal, hue) * glowLine (r - pr, 0.003) * shape * 0.8;
 
     // partículas
     for (int i = 0; i < 10; ++i)
@@ -266,7 +279,7 @@ float3 sceneOrbit (float2 p, constant float* U, constant float* S, constant floa
         float2 c = rad * float2 (cos (ang), sin (ang));
         float2 dv = p - c;
         float dd = dot (dv, dv);
-        col += palette (C, fi / 10.0 + 0.3, pal, hue) * (0.0006 + 0.002 * bs) / (dd + 0.0004) * 0.1;
+        col += palette (C, U, fi / 10.0 + 0.3, pal, hue) * (0.0006 + 0.002 * bs) / (dd + 0.0004) * 0.1;
     }
     return col;
 }
@@ -281,10 +294,10 @@ float3 sceneWave (float2 uv, float2 p, constant float* U, constant float* W, int
     float thick = 0.003 + 0.01 * U[4];
 
     float y = w * amp;
-    float3 col = palette (C, x01 * 0.5 + t * 0.05 + U[9], pal, hue) * glowLine (p.y - y, thick) * 1.2;
+    float3 col = palette (C, U, x01 * 0.5 + t * 0.05 + U[9], pal, hue) * glowLine (p.y - y, thick) * 1.2;
 
     float y2 = -w * amp * 0.6;
-    col += palette (C, x01 * 0.5 + 0.5, pal, hue) * glowLine (p.y - y2, thick * 0.7) * U[8] * 0.8;
+    col += palette (C, U, x01 * 0.5 + 0.5, pal, hue) * glowLine (p.y - y2, thick * 0.7) * U[8] * 0.8;
 
     // acento: cópias paralelas da onda (1 a 3)
     float copies = fmod (U[27], 3.0);
@@ -294,7 +307,7 @@ float3 sceneWave (float2 uv, float2 p, constant float* U, constant float* W, int
             break;
         float off = 0.18 * float (i);
         float k = 0.5 / float (i);
-        col += palette (C, x01 * 0.5 + 0.2 * float (i), pal, hue) *
+        col += palette (C, U, x01 * 0.5 + 0.2 * float (i), pal, hue) *
                (glowLine (p.y - y * k - off, thick) + glowLine (p.y - y * k + off, thick)) * 0.5;
     }
     return col;
@@ -335,10 +348,10 @@ float3 sceneTide (float2 p, constant float* U, constant float4* R, int pal, floa
     float spec = pow (max (dot (reflect (-L, n), float3 (0.0, 0.0, 1.0)), 0.0), 60.0);
     float slope = 1.0 - n.z;
 
-    float3 deep = palette (C, 0.55 + h * 4.0 + U[9] * 0.3, pal, hue) * (0.04 + 0.2 * U[4]);
-    float3 crest = palette (C, 0.9 + slope * 2.0, pal, hue) * spec * (0.6 + 1.5 * U[8]);
+    float3 deep = palette (C, U, 0.55 + h * 4.0 + U[9] * 0.3, pal, hue) * (0.04 + 0.2 * U[4]);
+    float3 crest = palette (C, U, 0.9 + slope * 2.0, pal, hue) * spec * (0.6 + 1.5 * U[8]);
     float caustic = pow (abs (sin ((p.x + h * 8.0) * 40.0) * sin ((p.y - h * 8.0) * 40.0)), 8.0);
-    float3 col = deep + crest + palette (C, 0.3, pal, hue) * caustic * U[7] * 0.25 + slope * 0.6 * palette (C, 0.7, pal, hue);
+    float3 col = deep + crest + palette (C, U, 0.3, pal, hue) * caustic * U[7] * 0.25 + slope * 0.6 * palette (C, U, 0.7, pal, hue);
     return col * 0.8;
 }
 
@@ -383,10 +396,24 @@ float3 sceneGlass (float2 p, constant float* U, constant float* S, int pal, floa
     float s = specAt (S, h);                       // cada célula ouve uma banda
     float lead = smoothstep (0.02, 0.07, edge);   // 0 = chumbo escuro
     float glass = 0.15 + 1.1 * s + U[11] * U[20] * 0.4 * h;
-    float3 col = palette (C, h * 0.85 + U[9] * 0.2, pal, hue) * glass * lead;
+    float3 col = palette (C, U, h * 0.85 + U[9] * 0.2, pal, hue) * glass * lead;
     col *= 0.85 + 0.3 * vnoise (g * 6.0 + h * 10.0); // textura do vidro
     col *= 1.0 - 0.5 * sqrt (d1);                    // mais luz no centro de cada peça
     return col * 0.8;
+}
+
+// Escolhe a cena pelo número
+float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
+                   constant float* U, constant float* S, constant float* W, constant float* P,
+                   constant float4* R, constant float4* C, int pal, float hue)
+{
+    if (scene == 0) return sceneTunnel (p, U, S, pal, hue, C);
+    if (scene == 1) return sceneNebula (p, U, pal, hue, C);
+    if (scene == 2) return sceneLattice (p, aspect, U, S, pal, hue, C);
+    if (scene == 3) return sceneOrbit (p, U, S, P, pal, hue, C);
+    if (scene == 4) return sceneWave (uv, p, U, W, pal, hue, C);
+    if (scene == 5) return sceneTide (p, U, R, pal, hue, C);
+    return sceneGlass (p, U, S, pal, hue, C);
 }
 
 // ---------------------------------------------------------------------------
@@ -434,14 +461,14 @@ fragment float4 mv_feedback (VSOut in [[stage_in]],
     int scene = int (U[12] + 0.5);
     int pal = int (U[13] + 0.5);
     float hue = U[21];
-    float3 add;
-    if (scene == 0)      add = sceneTunnel (p, U, S, pal, hue, C);
-    else if (scene == 1) add = sceneNebula (p, U, pal, hue, C);
-    else if (scene == 2) add = sceneLattice (p, aspect, U, S, pal, hue, C);
-    else if (scene == 3) add = sceneOrbit (p, U, S, P, pal, hue, C);
-    else if (scene == 4) add = sceneWave (uv, p, U, W, pal, hue, C);
-    else if (scene == 5) add = sceneTide (p, U, R, pal, hue, C);
-    else                 add = sceneGlass (p, U, S, pal, hue, C);
+    float3 add = sceneColor (scene, uv, p, aspect, U, S, W, P, R, C, pal, hue);
+    // transição de look: as duas cenas desenham ao mesmo tempo e misturam-se
+    float sceneMix = U[36];
+    if (sceneMix > 0.001)
+    {
+        float3 addB = sceneColor (int (U[35] + 0.5), uv, p, aspect, U, S, W, P, R, C, pal, hue);
+        add = mix (add, addB, float3 (sceneMix));
+    }
 
     float inject = 0.25 + 0.75 * (1.0 - keep);
     float3 result = prev + add * inject;
@@ -517,7 +544,7 @@ float3 lightLeaks (float2 uv, float aspect, constant float* U, constant float4* 
         float2 c = float2 (cos (a) * aspect * 0.62, sin (a * 1.3) * 0.6);
         float d = length (p - c);
         float blob = exp (-d * d * (3.0 + fi));
-        float3 warm = mix (float3 (1.0, 0.45, 0.12), palette (C, 0.15 + fi * 0.3, pal, hue), float3 (0.35));
+        float3 warm = mix (float3 (1.0, 0.45, 0.12), palette (C, U, 0.15 + fi * 0.3, pal, hue), float3 (0.35));
         col += warm * blob;
     }
     // "queima" diagonal que atravessa o ecrã nos acentos
@@ -638,7 +665,7 @@ fragment float4 mv_post (VSOut in [[stage_in]],
     // Reflexo: a água fica mais escura e tingida, com brilho na linha do horizonte
     if (lens == 5 && waterMask > 0.5)
     {
-        float3 tint = palette (C, 0.55, pal, hue);
+        float3 tint = palette (C, U, 0.55, pal, hue);
         c = mix (c * 0.55, c * tint, float3 (0.25));
         float lw = max (luma (c), 0.0);
         c += float3 (lw * lw * lw * 0.4);

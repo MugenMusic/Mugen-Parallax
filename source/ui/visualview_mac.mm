@@ -1,19 +1,19 @@
 // =============================================================================
 //  Mugen Visualizer — interface gráfica para macOS (Cocoa + Metal)
-//  Made by Mugen — versão 0.0.3
+//  Made by Mugen — versão 0.0.4
 //
 //  Estrutura:
 //    MacVisualView (C++, IPlugView do VST3)
-//      └── MugenVis003MainView (NSView)
-//            ├── MTKView  ← desenhado pela GPU pelo MugenVis003Renderer
+//      └── MugenVis004MainView (NSView)
+//            ├── MTKView  ← desenhado pela GPU pelo MugenVis004Renderer
 //            ├── etiqueta de informação (cena / BPM / sem sinal)
 //            └── painel de controlos (menus, caixas, sliders, botão Palco)
 //
-//    MugenVis003Stage (janela "Palco")
-//      └── MugenVis003StageView (MTKView) ← o seu próprio renderer
+//    MugenVis004Stage (janela "Palco")
+//      └── MugenVis004StageView (MTKView) ← o seu próprio renderer
 //          Só visuais; F ou duplo-clique = ecrã inteiro; Esc sai.
 //
-//  Os nomes das classes Objective-C têm o prefixo "MugenVis003" (muda a cada
+//  Os nomes das classes Objective-C têm o prefixo "MugenVis004" (muda a cada
 //  versão) para nunca colidirem com outra versão ou outro plugin carregado.
 //  Compilado com ARC (-fobjc-arc).
 // =============================================================================
@@ -27,6 +27,7 @@
 #include "params.h"
 #include "version.h"
 #include "shader_source.h"
+#include "presets.h"
 
 #include "public.sdk/source/vst/vsteditcontroller.h"
 
@@ -34,6 +35,9 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
+#include <fstream>
+#include <sstream>
+#include <string>
 
 #if !__has_feature(objc_arc)
 #error "visualview_mac.mm tem de ser compilado com -fobjc-arc"
@@ -56,7 +60,8 @@ enum UniformIndex
 	kUBeatReact, kUHue, kUBrightness, kUStereo,
 	kUBeatCount, kUBassPhase, kUActive, kUAccentSeed,
 	kUAccentPulse, kUSpin, kUSafe, kULens,
-	kULensAmount, kUGrain, kUFrame,
+	kULensAmount, kUGrain, kUFrame, kUSceneB,
+	kUSceneMix, kUPaletteB, kUPaletteMix,
 	kUCount = 40
 };
 
@@ -77,7 +82,7 @@ static NSString* MVString (const char* utf8)
 // =============================================================================
 #pragma mark - Renderer (GPU)
 // =============================================================================
-@interface MugenVis003Renderer : NSObject <MTKViewDelegate>
+@interface MugenVis004Renderer : NSObject <MTKViewDelegate>
 - (instancetype)initWithPlugin:(MugenVisualizer*)plugin view:(MTKView*)view;
 - (void)detach;
 - (NSString*)errorText;
@@ -85,7 +90,7 @@ static NSString* MVString (const char* utf8)
 - (NSString*)statusText;
 @end
 
-@implementation MugenVis003Renderer
+@implementation MugenVis004Renderer
 {
 	MugenVisualizer* _plugin; // não é dono: o EditorView mantém o plugin vivo
 	id<MTLDevice> _device;
@@ -234,6 +239,13 @@ static NSString* MVString (const char* utf8)
 
 - (NSString*)statusText
 {
+	if (_plugin)
+	{
+		const float pr = _plugin->uiMorphProgress ();
+		if (pr >= 0.f)
+			return [NSString stringWithFormat:@"Transição → %@  ·  %.0f%%", MVString (_plugin->uiMorphLabel ().c_str ()),
+			                                  pr * 100.0f];
+	}
 	NSString* scene = MVString (Mugen::kSceneNames[std::clamp (_scene, 0, Mugen::kNumScenes - 1)]);
 	if (_syncRunning && _frame.hostTempo > 0.0)
 		return [NSString stringWithFormat:@"%@  ·  %.0f BPM (DAW)", scene, _frame.hostTempo];
@@ -347,7 +359,11 @@ static NSString* MVString (const char* utf8)
 	const float aspect = (float)w / (float)std::max<NSUInteger> (h, 1);
 
 	// --- parâmetros ----------------------------------------------------------
-	auto P = [&] (ParamId id) { return (float)_plugin->uiParam (id); };
+	// aplica mudanças da Memória vindas da automação da DAW
+	_plugin->uiPollAutomation ();
+
+	// valores "visíveis" (a meio de uma transição de look já vêm misturados)
+	auto P = [&] (ParamId id) { return (float)_plugin->uiDisplayParam (id); };
 	auto bipolar = [&] (ParamId id) { return P (id) * 2.0f - 1.0f; };
 	const bool sync = P (Mugen::kParamTempoSync) >= 0.5f;
 	const bool safe = P (Mugen::kParamSafeMode) >= 0.5f;
@@ -435,8 +451,11 @@ static NSString* MVString (const char* utf8)
 	_accentPulse *= std::exp (-dt * 1.6f);
 	_bassPhase = std::fmod (_bassPhase + _frame.low * dt * 2.0f, 1000.0f);
 
-	// --- cena (com cena automática a cada N compassos) ----------------------
-	int scene = Mugen::normToIndex (P (Mugen::kParamScene), Mugen::kNumScenes);
+	// --- cena (com cena automática e fusão durante transições) -------------
+	const MugenVisualizer::MorphView sceneView = _plugin->uiMorphView (Mugen::kParamScene);
+	int scene = Mugen::normToIndex (sceneView.from, Mugen::kNumScenes);
+	int sceneB = Mugen::normToIndex (sceneView.to, Mugen::kNumScenes);
+	const float sceneMix = (sceneView.active && scene != sceneB) ? sceneView.t : 0.f;
 	const int autoIdx = Mugen::normToIndex (P (Mugen::kParamAutoScene), Mugen::kNumAutoScene);
 	const int autoBars = Mugen::kAutoSceneBars[autoIdx];
 	if (autoBars > 0 && transport)
@@ -444,15 +463,19 @@ static NSString* MVString (const char* utf8)
 		const long bar = (long)std::floor (std::max (0.0, quarters) / barLen);
 		const long step = bar / autoBars;
 		scene = (int)((scene + step) % Mugen::kNumScenes);
+		sceneB = (int)((sceneB + step) % Mugen::kNumScenes);
 	}
-	_scene = scene;
+	_scene = (sceneMix > 0.5f) ? sceneB : scene;
 
 	// --- rotação presa ao compasso (uma volta em 4 compassos no máximo) ----
 	float spin = 0.f;
 	if (sync && transport)
 		spin = (float)(bipolar (Mugen::kParamRotation) * 2.0 * M_PI * std::fmod (quarters / (4.0 * barLen), 1.0));
 
-	const int palette = Mugen::normToIndex (P (Mugen::kParamPalette), Mugen::kNumPalettes);
+	const MugenVisualizer::MorphView palView = _plugin->uiMorphView (Mugen::kParamPalette);
+	const int palette = Mugen::normToIndex (palView.from, Mugen::kNumPalettes);
+	const int paletteB = Mugen::normToIndex (palView.to, Mugen::kNumPalettes);
+	const float paletteMix = (palView.active && palette != paletteB) ? palView.t : 0.f;
 	const int symIdx = Mugen::normToIndex (P (Mugen::kParamSymmetry), Mugen::kNumSymmetries);
 
 	float U[kUCount] = {};
@@ -469,7 +492,11 @@ static NSString* MVString (const char* utf8)
 	U[kUFlux] = _frame.flux;
 	U[kUBeat] = _beatPulse;
 	U[kUScene] = (float)scene;
+	U[kUSceneB] = (float)sceneB;
+	U[kUSceneMix] = sceneMix;
 	U[kUPalette] = (float)palette;
+	U[kUPaletteB] = (float)paletteB;
+	U[kUPaletteMix] = paletteMix;
 	U[kUSymmetry] = (float)Mugen::kSymmetrySegments[symIdx];
 	U[kUFeedback] = P (Mugen::kParamFeedback);
 	U[kUZoom] = bipolar (Mugen::kParamZoom);
@@ -488,7 +515,14 @@ static NSString* MVString (const char* utf8)
 	U[kUSpin] = spin;
 	U[kUSafe] = safe ? 1.0f : 0.0f;
 
-	const int lens = Mugen::normToIndex (P (Mugen::kParamLens), Mugen::kNumLenses);
+	// lente: numa transição entre lentes diferentes, a antiga desvanece até
+	// meio e a nova aparece a partir daí
+	const MugenVisualizer::MorphView lensView = _plugin->uiMorphView (Mugen::kParamLens);
+	const int lensFrom = Mugen::normToIndex (lensView.from, Mugen::kNumLenses);
+	const int lensTo = Mugen::normToIndex (lensView.to, Mugen::kNumLenses);
+	const bool lensSwap = lensView.active && lensFrom != lensTo;
+	const int lens = (lensSwap && lensView.t < 0.5f) ? lensFrom : lensTo;
+	const float lensFade = lensSwap ? std::fabs (1.0f - 2.0f * lensView.t) : 1.0f;
 	if (lens != _lastLens)
 	{
 		if (lens == kLensDoubleExposure)
@@ -497,7 +531,7 @@ static NSString* MVString (const char* utf8)
 	}
 	_frameCounter = (_frameCounter + 1u) % 100000u;
 	U[kULens] = (float)lens;
-	U[kULensAmount] = P (Mugen::kParamLensAmount);
+	U[kULensAmount] = P (Mugen::kParamLensAmount) * lensFade;
 	U[kUGrain] = P (Mugen::kParamGrain);
 	U[kUFrame] = (float)(_frameCounter % 997u);
 
@@ -505,7 +539,7 @@ static NSString* MVString (const char* utf8)
 	float C[Mugen::kNumCustomColors * 4];
 	for (int k = 0; k < Mugen::kNumCustomColors; ++k)
 	{
-		const uint32_t rgb = _plugin->customColor (k);
+		const uint32_t rgb = _plugin->uiDisplayColor (k);
 		C[k * 4 + 0] = (float)((rgb >> 16) & 0xFFu) / 255.0f;
 		C[k * 4 + 1] = (float)((rgb >> 8) & 0xFFu) / 255.0f;
 		C[k * 4 + 2] = (float)(rgb & 0xFFu) / 255.0f;
@@ -594,10 +628,10 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // =============================================================================
 #pragma mark - Janela Palco (só visuais, para ecrã inteiro / projetor)
 // =============================================================================
-@interface MugenVis003StageView : MTKView
+@interface MugenVis004StageView : MTKView
 @end
 
-@implementation MugenVis003StageView
+@implementation MugenVis004StageView
 
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)event { return YES; }
@@ -655,17 +689,17 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 @end
 
 //------------------------------------------------------------------------------
-@interface MugenVis003Stage : NSObject <NSWindowDelegate>
+@interface MugenVis004Stage : NSObject <NSWindowDelegate>
 - (instancetype)initWithPlugin:(MugenVisualizer*)plugin onClose:(void (^)(void))onClose;
 - (void)show;
 - (void)close;
 @end
 
-@implementation MugenVis003Stage
+@implementation MugenVis004Stage
 {
 	NSWindow* _window;
-	MugenVis003StageView* _view;
-	MugenVis003Renderer* _renderer;
+	MugenVis004StageView* _view;
+	MugenVis004Renderer* _renderer;
 	void (^_onClose) (void);
 	BOOL _closed;
 }
@@ -692,9 +726,9 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 	_window.acceptsMouseMovedEvents = YES;
 	_window.delegate = self;
 
-	_view = [[MugenVis003StageView alloc] initWithFrame:frame device:MTLCreateSystemDefaultDevice ()];
+	_view = [[MugenVis004StageView alloc] initWithFrame:frame device:MTLCreateSystemDefaultDevice ()];
 	MVConfigureMetalView (_view, 60);
-	_renderer = [[MugenVis003Renderer alloc] initWithPlugin:plugin view:_view];
+	_renderer = [[MugenVis004Renderer alloc] initWithPlugin:plugin view:_view];
 	_view.delegate = _renderer;
 	_window.contentView = _view;
 	[_window center];
@@ -722,7 +756,7 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // Fechar a partir do plugin (editor fechado, plugin removido)
 - (void)close
 {
-	MugenVis003Stage* keepAlive = self; // garante que o objeto vive até ao fim deste método
+	MugenVis004Stage* keepAlive = self; // garante que o objeto vive até ao fim deste método
 	_onClose = nil;
 	[keepAlive teardown];
 	[_window orderOut:nil];
@@ -732,7 +766,7 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // O utilizador fechou a janela
 - (void)windowWillClose:(NSNotification*)notification
 {
-	MugenVis003Stage* keepAlive = self;
+	MugenVis004Stage* keepAlive = self;
 	[keepAlive teardown];
 	void (^cb) (void) = _onClose;
 	_onClose = nil;
@@ -745,11 +779,11 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // =============================================================================
 #pragma mark - Slider com duplo-clique para repor
 // =============================================================================
-@interface MugenVis003Slider : NSSlider
+@interface MugenVis004Slider : NSSlider
 @property (nonatomic) double defaultValue;
 @end
 
-@implementation MugenVis003Slider
+@implementation MugenVis004Slider
 
 - (void)mouseDown:(NSEvent*)event
 {
@@ -767,23 +801,30 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // =============================================================================
 #pragma mark - Vista principal (visuais + painel de controlos)
 // =============================================================================
-@interface MugenVis003MainView : NSView
+@interface MugenVis004MainView : NSView <NSMenuDelegate>
 - (instancetype)initWithFrame:(NSRect)frame plugin:(MugenVisualizer*)plugin;
 - (void)detach;
 @end
 
-@implementation MugenVis003MainView
+@implementation MugenVis004MainView
 {
 	MugenVisualizer* _plugin;
 	MTKView* _mtk;
-	MugenVis003Renderer* _renderer;
-	MugenVis003Stage* _stage;
+	MugenVis004Renderer* _renderer;
+	MugenVis004Stage* _stage;
 	NSView* _panel;
 	NSTextField* _title;
 	NSTextField* _credit;
 	NSButton* _stageButton;
 	NSTextField* _colorsLabel;
 	NSMutableArray<NSColorWell*>* _wells;      // editor da paleta Personalizada
+	NSTextField* _memLabel;
+	NSMutableArray<NSButton*>* _memButtons;    // memórias A–H
+	int _memCache[Mugen::kNumMemories];        // estado desenhado (cheia/selecionada)
+	NSButton* _saveMemButton;
+	NSPopUpButton* _library;                   // menu Biblioteca
+	NSString* _toast;                          // mensagem curta no canto
+	double _toastUntil;
 	uint32_t _wellRGB[Mugen::kNumCustomColors];
 	NSTextField* _info;
 	NSTextField* _errorLabel;
@@ -796,6 +837,7 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 
 static const CGFloat kPanelHeaderH = 28.0;
 static const CGFloat kRowH = 46.0;
+static const CGFloat kMemRowH = 30.0;
 static const CGFloat kCellMinW = 112.0;
 
 - (BOOL)isFlipped { return NO; }
@@ -825,7 +867,7 @@ static const CGFloat kCellMinW = 112.0;
 	MVConfigureMetalView (_mtk, 60);
 	[self addSubview:_mtk];
 
-	_renderer = [[MugenVis003Renderer alloc] initWithPlugin:plugin view:_mtk];
+	_renderer = [[MugenVis004Renderer alloc] initWithPlugin:plugin view:_mtk];
 	_mtk.delegate = _renderer;
 
 	_info = [self makeLabel:@"" size:11 weight:NSFontWeightMedium];
@@ -883,11 +925,70 @@ static const CGFloat kCellMinW = 112.0;
 		[_wells addObject:well];
 	}
 
+	// --- memórias A–H, Guardar e Biblioteca ---------------------------------
+	_memLabel = [self makeLabel:@"Memórias" size:10 weight:NSFontWeightMedium];
+	_memLabel.textColor = MVColor (0.75, 0.75, 0.82);
+	[_panel addSubview:_memLabel];
+	_memButtons = [NSMutableArray array];
+	for (int k = 0; k < Mugen::kNumMemories; ++k)
+	{
+		NSButton* b = [NSButton buttonWithTitle:MVString (Mugen::kMemoryNames[k + 1])
+		                                 target:self
+		                                 action:@selector (memButtonClicked:)];
+		[b setButtonType:NSButtonTypePushOnPushOff];
+		b.controlSize = NSControlSizeSmall;
+		b.font = [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold];
+		b.tag = k;
+		b.toolTip = [NSString stringWithFormat:
+		    @"Memória %@ — clique: chamar com transição (se estiver vazia, guarda o look atual). "
+		    @"Botão direito: guardar por cima ou limpar.", MVString (Mugen::kMemoryNames[k + 1])];
+
+		NSMenu* menu = [[NSMenu alloc] initWithTitle:@""];
+		NSMenuItem* store = [[NSMenuItem alloc]
+		    initWithTitle:[NSString stringWithFormat:@"Guardar look atual em %@", MVString (Mugen::kMemoryNames[k + 1])]
+		           action:@selector (memMenuStore:)
+		    keyEquivalent:@""];
+		store.target = self;
+		store.tag = k;
+		[menu addItem:store];
+		NSMenuItem* clear = [[NSMenuItem alloc]
+		    initWithTitle:[NSString stringWithFormat:@"Limpar %@", MVString (Mugen::kMemoryNames[k + 1])]
+		           action:@selector (memMenuClear:)
+		    keyEquivalent:@""];
+		clear.target = self;
+		clear.tag = k;
+		[menu addItem:clear];
+		b.menu = menu;
+
+		[_panel addSubview:b];
+		[_memButtons addObject:b];
+		_memCache[k] = -1;
+	}
+
+	_saveMemButton = [NSButton buttonWithTitle:@"Guardar" target:self action:@selector (saveMemClicked:)];
+	_saveMemButton.controlSize = NSControlSizeSmall;
+	_saveMemButton.font = [NSFont systemFontOfSize:11];
+	_saveMemButton.toolTip = @"Guarda o look atual na memória selecionada (ou na primeira vazia)";
+	[_panel addSubview:_saveMemButton];
+
+	_library = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:YES];
+	_library.controlSize = NSControlSizeSmall;
+	_library.font = [NSFont systemFontOfSize:11];
+	[_library addItemWithTitle:@"Biblioteca"];
+	_library.menu.autoenablesItems = NO;
+	_library.menu.delegate = self; // o menu é construído sempre que abre
+	_library.toolTip = @"Presets Mugen e os teus presets guardados";
+	[_panel addSubview:_library];
+	_toast = nil;
+	_toastUntil = 0.0;
+
 	for (int i = 0; i < (int)Mugen::kNumParams; ++i)
 	{
 		const ParamSpec& spec = Mugen::paramSpec ((ParamId)i);
 		if ((int)spec.id == (int)Mugen::kParamBypass)
 			continue; // o bypass é do host
+		if ((int)spec.id == (int)Mugen::kParamMemory)
+			continue; // a Memória tem a sua própria linha de botões A–H
 
 		NSTextField* label = [self makeLabel:@"" size:10 weight:NSFontWeightMedium];
 		label.textColor = MVColor (0.75, 0.75, 0.82);
@@ -915,7 +1016,7 @@ static const CGFloat kCellMinW = 112.0;
 		}
 		else
 		{
-			MugenVis003Slider* slider = [[MugenVis003Slider alloc] initWithFrame:NSZeroRect];
+			MugenVis004Slider* slider = [[MugenVis004Slider alloc] initWithFrame:NSZeroRect];
 			slider.minValue = 0.0;
 			slider.maxValue = 1.0;
 			slider.doubleValue = spec.defaultNorm;
@@ -1030,6 +1131,286 @@ static const CGFloat kCellMinW = 112.0;
 }
 
 // -----------------------------------------------------------------------------
+#pragma mark Memórias e Biblioteca
+
+- (void)showToast:(NSString*)text
+{
+	_toast = text;
+	_toastUntil = CACurrentMediaTime () + 2.5;
+	_info.stringValue = text;
+}
+
+- (void)refreshMemoryButtons
+{
+	if (!_plugin)
+		return;
+	const int current = _plugin->currentMemory ();
+	for (NSUInteger k = 0; k < _memButtons.count; ++k)
+	{
+		const bool filled = _plugin->memoryFilled ((int)k);
+		const bool selected = (current == (int)k + 1);
+		const int code = (filled ? 1 : 0) | (selected ? 2 : 0);
+		if (code == _memCache[k])
+			continue;
+		_memCache[k] = code;
+
+		NSButton* b = _memButtons[k];
+		b.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
+		NSMutableParagraphStyle* para = [[NSMutableParagraphStyle alloc] init];
+		para.alignment = NSTextAlignmentCenter;
+		NSColor* color = filled ? MVColor (0.96, 0.96, 1.0) : MVColor (0.55, 0.55, 0.62);
+		NSFont* font = filled ? [NSFont systemFontOfSize:11 weight:NSFontWeightBold]
+		                      : [NSFont systemFontOfSize:11 weight:NSFontWeightRegular];
+		b.attributedTitle = [[NSAttributedString alloc]
+		    initWithString:MVString (Mugen::kMemoryNames[k + 1])
+		        attributes:@{NSForegroundColorAttributeName : color, NSFontAttributeName : font,
+		                     NSParagraphStyleAttributeName : para}];
+	}
+}
+
+- (void)memButtonClicked:(NSButton*)sender
+{
+	if (!_plugin)
+		return;
+	const int k = (int)sender.tag;
+	NSString* letter = MVString (Mugen::kMemoryNames[k + 1]);
+	if (_plugin->memoryFilled (k))
+	{
+		_plugin->uiRecallMemory (k);
+	}
+	else
+	{
+		_plugin->uiStoreMemory (k, true);
+		[self showToast:[NSString stringWithFormat:@"Look guardado na memória %@", letter]];
+	}
+	_memCache[k] = -1;
+	[self refreshMemoryButtons];
+}
+
+- (void)saveMemClicked:(id)sender
+{
+	if (!_plugin)
+		return;
+	int k = _plugin->currentMemory () - 1;
+	if (k < 0)
+	{
+		k = 0;
+		for (int i = 0; i < Mugen::kNumMemories; ++i)
+		{
+			if (!_plugin->memoryFilled (i))
+			{
+				k = i;
+				break;
+			}
+		}
+	}
+	_plugin->uiStoreMemory (k, true);
+	[self showToast:[NSString stringWithFormat:@"Look guardado na memória %@", MVString (Mugen::kMemoryNames[k + 1])]];
+	[self refreshMemoryButtons];
+}
+
+- (void)memMenuStore:(NSMenuItem*)item
+{
+	if (!_plugin)
+		return;
+	const int k = (int)item.tag;
+	_plugin->uiStoreMemory (k, true);
+	[self showToast:[NSString stringWithFormat:@"Look guardado na memória %@", MVString (Mugen::kMemoryNames[k + 1])]];
+	[self refreshMemoryButtons];
+}
+
+- (void)memMenuClear:(NSMenuItem*)item
+{
+	if (!_plugin)
+		return;
+	const int k = (int)item.tag;
+	_plugin->uiClearMemory (k);
+	[self showToast:[NSString stringWithFormat:@"Memória %@ limpa", MVString (Mugen::kMemoryNames[k + 1])]];
+	[self refreshMemoryButtons];
+}
+
+// Pasta da biblioteca: ~/Library/Application Support/Mugen/Mugen Visualizer/Presets
+static NSString* MVPresetFolder (BOOL create)
+{
+	NSArray<NSString*>* dirs =
+	    NSSearchPathForDirectoriesInDomains (NSApplicationSupportDirectory, NSUserDomainMask, YES);
+	if (dirs.count == 0)
+		return nil;
+	NSString* path = [[[dirs[0] stringByAppendingPathComponent:@"Mugen"] stringByAppendingPathComponent:@"Mugen Visualizer"]
+	    stringByAppendingPathComponent:@"Presets"];
+	if (create)
+		[[NSFileManager defaultManager] createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:nil];
+	return path;
+}
+
+static NSArray<NSString*>* MVUserPresetFiles ()
+{
+	NSString* folder = MVPresetFolder (NO);
+	if (!folder)
+		return @[];
+	NSArray<NSString*>* all = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:nil];
+	NSMutableArray<NSString*>* out = [NSMutableArray array];
+	for (NSString* f in all)
+		if ([f.pathExtension.lowercaseString isEqualToString:@"mvpreset"])
+			[out addObject:[folder stringByAppendingPathComponent:f]];
+	return [out sortedArrayUsingSelector:@selector (localizedStandardCompare:)];
+}
+
+static bool MVReadFile (NSString* path, std::string& out)
+{
+	std::ifstream in (path.fileSystemRepresentation, std::ios::binary);
+	if (!in)
+		return false;
+	std::ostringstream ss;
+	ss << in.rdbuf ();
+	out = ss.str ();
+	return true;
+}
+
+static bool MVWriteFile (NSString* path, const std::string& text)
+{
+	std::ofstream out (path.fileSystemRepresentation, std::ios::binary | std::ios::trunc);
+	if (!out)
+		return false;
+	out << text;
+	return (bool)out;
+}
+
+- (void)addMenuHeader:(NSString*)title to:(NSMenu*)menu
+{
+	NSMenuItem* h = [[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""];
+	h.enabled = NO;
+	[menu addItem:h];
+}
+
+// Constrói o menu Biblioteca sempre que é aberto (apanha presets novos)
+- (void)menuNeedsUpdate:(NSMenu*)menu
+{
+	if (menu != _library.menu)
+		return;
+	[menu removeAllItems];
+	[menu addItem:[[NSMenuItem alloc] initWithTitle:@"Biblioteca" action:nil keyEquivalent:@""]];
+
+	[self addMenuHeader:@"Presets Mugen" to:menu];
+	for (int i = 0; i < Mugen::numFactoryLooks (); ++i)
+	{
+		NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:MVString (Mugen::factoryLookName (i))
+		                                           action:@selector (libraryFactory:)
+		                                    keyEquivalent:@""];
+		it.target = self;
+		it.tag = i;
+		it.indentationLevel = 1;
+		[menu addItem:it];
+	}
+
+	[menu addItem:[NSMenuItem separatorItem]];
+	[self addMenuHeader:@"Os meus presets" to:menu];
+	NSArray<NSString*>* files = MVUserPresetFiles ();
+	if (files.count == 0)
+	{
+		NSMenuItem* none = [[NSMenuItem alloc] initWithTitle:@"(ainda nenhum)" action:nil keyEquivalent:@""];
+		none.enabled = NO;
+		none.indentationLevel = 1;
+		[menu addItem:none];
+	}
+	for (NSString* path in files)
+	{
+		NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:path.lastPathComponent.stringByDeletingPathExtension
+		                                           action:@selector (libraryUser:)
+		                                    keyEquivalent:@""];
+		it.target = self;
+		it.representedObject = path;
+		it.indentationLevel = 1;
+		[menu addItem:it];
+	}
+
+	[menu addItem:[NSMenuItem separatorItem]];
+	NSMenuItem* save = [[NSMenuItem alloc] initWithTitle:@"Guardar look atual como preset…"
+	                                             action:@selector (librarySave:)
+	                                      keyEquivalent:@""];
+	save.target = self;
+	[menu addItem:save];
+	NSMenuItem* folder = [[NSMenuItem alloc] initWithTitle:@"Abrir pasta dos presets"
+	                                               action:@selector (libraryOpenFolder:)
+	                                        keyEquivalent:@""];
+	folder.target = self;
+	[menu addItem:folder];
+}
+
+- (void)libraryFactory:(NSMenuItem*)item
+{
+	if (!_plugin)
+		return;
+	Mugen::Look look;
+	if (Mugen::factoryLook ((int)item.tag, look))
+		_plugin->uiApplyLook (look, true, look.name);
+}
+
+- (void)libraryUser:(NSMenuItem*)item
+{
+	if (!_plugin)
+		return;
+	NSString* path = item.representedObject;
+	std::string text;
+	Mugen::Look look;
+	if (!path || !MVReadFile (path, text) || !Mugen::parseLook (text, look))
+	{
+		[self showToast:@"Não foi possível ler esse preset"];
+		return;
+	}
+	const std::string label = look.name.empty () ? std::string (path.lastPathComponent.stringByDeletingPathExtension.UTF8String)
+	                                             : look.name;
+	_plugin->uiApplyLook (look, true, label);
+}
+
+- (void)librarySave:(id)sender
+{
+	if (!_plugin)
+		return;
+	NSAlert* alert = [[NSAlert alloc] init];
+	alert.messageText = @"Guardar preset";
+	alert.informativeText = @"Dá um nome a este look. Fica na tua biblioteca e aparece em todos os projetos.";
+	[alert addButtonWithTitle:@"Guardar"];
+	[alert addButtonWithTitle:@"Cancelar"];
+	NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect (0, 0, 260, 24)];
+	field.stringValue = @"O meu look";
+	alert.accessoryView = field;
+	alert.window.initialFirstResponder = field;
+	if ([alert runModal] != NSAlertFirstButtonReturn || !_plugin)
+		return;
+
+	const std::string name = Mugen::sanitizePresetName (field.stringValue.UTF8String ? field.stringValue.UTF8String : "");
+	NSString* folder = MVPresetFolder (YES);
+	if (!folder)
+	{
+		[self showToast:@"Não foi possível criar a pasta dos presets"];
+		return;
+	}
+	// nunca apagar um preset existente: junta " 2", " 3"... se o nome já existir
+	NSString* base = MVString (name.c_str ());
+	NSString* path = [folder stringByAppendingPathComponent:[base stringByAppendingPathExtension:@"mvpreset"]];
+	for (int n = 2; [[NSFileManager defaultManager] fileExistsAtPath:path] && n < 1000; ++n)
+	{
+		NSString* candidate = [NSString stringWithFormat:@"%@ %d", base, n];
+		path = [folder stringByAppendingPathComponent:[candidate stringByAppendingPathExtension:@"mvpreset"]];
+	}
+
+	Mugen::Look look = _plugin->captureLook ();
+	look.name = path.lastPathComponent.stringByDeletingPathExtension.UTF8String;
+	if (MVWriteFile (path, Mugen::serializeLook (look)))
+		[self showToast:[NSString stringWithFormat:@"Preset “%@” guardado", MVString (look.name.c_str ())]];
+	else
+		[self showToast:@"Não foi possível guardar o preset"];
+}
+
+- (void)libraryOpenFolder:(id)sender
+{
+	NSString* folder = MVPresetFolder (YES);
+	if (folder)
+		[[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:folder isDirectory:YES]];
+}
+
+// -----------------------------------------------------------------------------
 #pragma mark Palco
 
 - (void)toggleStage:(id)sender
@@ -1042,13 +1423,13 @@ static const CGFloat kCellMinW = 112.0;
 	if (!_plugin)
 		return;
 
-	__weak MugenVis003MainView* weakSelf = self;
-	_stage = [[MugenVis003Stage alloc] initWithPlugin:_plugin
+	__weak MugenVis004MainView* weakSelf = self;
+	_stage = [[MugenVis004Stage alloc] initWithPlugin:_plugin
 	                                         onClose:^{
 		                                         // largar o Palco só no próximo ciclo, depois de o
 		                                         // macOS terminar de fechar a janela
 		                                         dispatch_async (dispatch_get_main_queue (), ^{
-			                                         MugenVis003MainView* strongSelf = weakSelf;
+			                                         MugenVis004MainView* strongSelf = weakSelf;
 			                                         if (strongSelf)
 				                                         [strongSelf stageDidClose];
 		                                         });
@@ -1069,7 +1450,7 @@ static const CGFloat kCellMinW = 112.0;
 {
 	if (!_stage)
 		return;
-	MugenVis003Stage* s = _stage;
+	MugenVis004Stage* s = _stage;
 	_stage = nil;
 	[s close];
 	_stageButton.title = @"Abrir Palco";
@@ -1091,7 +1472,7 @@ static const CGFloat kCellMinW = 112.0;
 	const int numControls = (int)_controls.count;
 	const int columns = std::clamp ((int)std::floor ((b.size.width - margin * 2) / kCellMinW), 4, 9);
 	const int rows = std::max (1, (numControls + columns - 1) / columns);
-	const CGFloat panelH = kPanelHeaderH + rows * kRowH + 8.0;
+	const CGFloat panelH = kPanelHeaderH + kMemRowH + rows * kRowH + 8.0;
 
 	_panel.frame = NSMakeRect (0, 0, b.size.width, panelH);
 	_mtk.frame = NSMakeRect (0, panelH, b.size.width, std::max<CGFloat> (1.0, b.size.height - panelH));
@@ -1107,13 +1488,22 @@ static const CGFloat kCellMinW = 112.0;
 	_credit.frame = NSMakeRect (b.size.width - margin - 180, headerY + 7, 180, 16);
 	_stageButton.frame = NSMakeRect (b.size.width - margin - 180 - 110, headerY + 3, 104, 22);
 
+	// linha das memórias
+	const CGFloat memY = headerY - kMemRowH;
+	_memLabel.frame = NSMakeRect (margin, memY + 8, 58, 14);
+	for (NSUInteger k = 0; k < _memButtons.count; ++k)
+		_memButtons[k].frame = NSMakeRect (margin + 60 + k * 31, memY + 4, 29, 22);
+	const CGFloat afterMem = margin + 60 + _memButtons.count * 31 + 6;
+	_saveMemButton.frame = NSMakeRect (afterMem, memY + 4, 74, 22);
+	_library.frame = NSMakeRect (afterMem + 80, memY + 3, 160, 24);
+
 	const CGFloat cellW = (b.size.width - margin * 2) / columns;
 	for (int i = 0; i < numControls; ++i)
 	{
 		const int row = i / columns;
 		const int col = i % columns;
 		const CGFloat x = margin + col * cellW;
-		const CGFloat top = headerY - row * kRowH;
+		const CGFloat top = headerY - kMemRowH - row * kRowH;
 		_labels[i].frame = NSMakeRect (x + 2, top - 18, cellW - 10, 14);
 		_controls[i].frame = NSMakeRect (x, top - 42, cellW - 10, 22);
 	}
@@ -1176,7 +1566,7 @@ static const CGFloat kCellMinW = 112.0;
 		[self updateLabelAt:idx];
 }
 
-- (void)sliderChanged:(MugenVis003Slider*)slider
+- (void)sliderChanged:(MugenVis004Slider*)slider
 {
 	if (!_plugin)
 		return;
@@ -1285,6 +1675,9 @@ static const CGFloat kCellMinW = 112.0;
 		[self updateLabelAt:i];
 	}
 
+	// memórias (podem mudar pela automação ou ao abrir um projeto)
+	[self refreshMemoryButtons];
+
 	// cores (podem mudar ao abrir um projeto)
 	for (NSUInteger k = 0; k < _wells.count; ++k)
 	{
@@ -1297,8 +1690,12 @@ static const CGFloat kCellMinW = 112.0;
 		}
 	}
 
-	// informação no canto
-	if (![_renderer hasSignal])
+	// informação no canto (mensagem curta > transição > sem sinal > cena/BPM)
+	if (_toast && now < _toastUntil)
+		_info.stringValue = _toast;
+	else if (_plugin->uiMorphProgress () >= 0.f)
+		_info.stringValue = [_renderer statusText];
+	else if (![_renderer hasSignal])
 		_info.stringValue = @"Sem sinal de áudio — toca algo nesta pista";
 	else
 		_info.stringValue = [_renderer statusText];
@@ -1336,7 +1733,7 @@ public:
 
 		NSView* parentView = (__bridge NSView*)parent;
 		const NSRect frame = NSMakeRect (0, 0, rect.getWidth (), rect.getHeight ());
-		MugenVis003MainView* view = [[MugenVis003MainView alloc] initWithFrame:frame plugin:plugin];
+		MugenVis004MainView* view = [[MugenVis004MainView alloc] initWithFrame:frame plugin:plugin];
 		[parentView addSubview:view];
 		nativeView = (void*)CFBridgingRetain (view);
 
@@ -1356,7 +1753,7 @@ public:
 		EditorView::onSize (newSize);
 		if (nativeView)
 		{
-			MugenVis003MainView* view = (__bridge MugenVis003MainView*)nativeView;
+			MugenVis004MainView* view = (__bridge MugenVis004MainView*)nativeView;
 			[view setFrame:NSMakeRect (0, 0, newSize->getWidth (), newSize->getHeight ())];
 		}
 		return Steinberg::kResultTrue;
@@ -1380,14 +1777,14 @@ private:
 	{
 		if (!nativeView)
 			return;
-		MugenVis003MainView* view = (MugenVis003MainView*)CFBridgingRelease (nativeView);
+		MugenVis004MainView* view = (MugenVis004MainView*)CFBridgingRelease (nativeView);
 		nativeView = nullptr;
 		[view detach];
 		[view removeFromSuperview];
 	}
 
 	MugenVisualizer* plugin;
-	void* nativeView = nullptr; // MugenVis003MainView retido manualmente
+	void* nativeView = nullptr; // MugenVis004MainView retido manualmente
 };
 
 //------------------------------------------------------------------------------

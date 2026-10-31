@@ -23,6 +23,18 @@ const char* const kLensNames[kNumLenses] = {
 	"Nenhuma", "Película", "Fuga de luz", "Bokeh", "Dupla exposição", "Reflexo"
 };
 
+const char* const kMemoryNames[kNumMemoryItems] = {
+	"Manual", "A", "B", "C", "D", "E", "F", "G", "H"
+};
+
+const char* const kTransitionNames[kNumTransitions] = {
+	"Corte", "1 tempo", "2 tempos", "1 compasso", "2 compassos", "4 compassos", "8 compassos"
+};
+
+const TransitionLength kTransitionLengths[kNumTransitions] = {
+	{ 0.0, 0.0 }, { 1.0, 0.0 }, { 2.0, 0.0 }, { 0.0, 1.0 }, { 0.0, 2.0 }, { 0.0, 4.0 }, { 0.0, 8.0 }
+};
+
 // Cores por defeito da paleta Personalizada: violeta, magenta, laranja, creme
 const unsigned int kDefaultCustomColors[kNumCustomColors] = {
 	0x2B0B5E, 0xE0218A, 0xFF8C42, 0xFFF1C1
@@ -39,6 +51,12 @@ const char* const kAutoSceneNames[kNumAutoScene] = {
 };
 
 const int kAutoSceneBars[kNumAutoScene] = { 0, 4, 8, 16 };
+
+// valor normalizado de uma opção de lista (usado na tabela abaixo)
+static constexpr double indexToNormStatic (int index, int numItems)
+{
+	return numItems > 1 ? static_cast<double> (index) / static_cast<double> (numItems - 1) : 0.0;
+}
 
 static const ParamSpec kSpecs[kNumParams] = {
 	// id                 nome completo          curto          tipo               def   n  itens            min    max   autom.
@@ -62,7 +80,59 @@ static const ParamSpec kSpecs[kNumParams] = {
 	{ kParamLens,        "Lente",               "Lente",       ParamKind::List,    0.0,  kNumLenses, kLensNames, 0.0, 0.0, true },
 	{ kParamLensAmount,  "Intensidade da lente","Lente int.",  ParamKind::Percent, 0.5,  0, nullptr,          0.0,   1.0,  true },
 	{ kParamGrain,       "Grão",                "Grão",        ParamKind::Percent, 0.0,  0, nullptr,          0.0,   1.0,  true },
+	{ kParamMemory,      "Memória",             "Memória",     ParamKind::List,    0.0,  kNumMemoryItems, kMemoryNames, 0.0, 0.0, true },
+	{ kParamTransition,  "Transição",           "Transição",   ParamKind::List,    indexToNormStatic (3, kNumTransitions), kNumTransitions, kTransitionNames, 0.0, 0.0, true },
 };
+
+//------------------------------------------------------------------------------
+bool paramInLook (ParamId id)
+{
+	switch (id)
+	{
+		case kParamBypass:
+		case kParamSensitivity:
+		case kParamTempoSync:
+		case kParamAutoScene:
+		case kParamSafeMode:
+		case kParamMemory:
+		case kParamTransition:
+		case kNumParams:
+			return false;
+		default:
+			return true;
+	}
+}
+
+const char* paramKey (ParamId id)
+{
+	switch (id)
+	{
+		case kParamBypass: return "bypass";
+		case kParamScene: return "scene";
+		case kParamPalette: return "palette";
+		case kParamSymmetry: return "symmetry";
+		case kParamSensitivity: return "sensitivity";
+		case kParamSmoothing: return "smoothing";
+		case kParamFeedback: return "feedback";
+		case kParamZoom: return "zoom";
+		case kParamRotation: return "rotation";
+		case kParamWarp: return "warp";
+		case kParamGlitch: return "glitch";
+		case kParamBeatReact: return "beat";
+		case kParamHue: return "hue";
+		case kParamBrightness: return "brightness";
+		case kParamTempoSync: return "temposync";
+		case kParamAutoScene: return "autoscene";
+		case kParamSafeMode: return "safemode";
+		case kParamLens: return "lens";
+		case kParamLensAmount: return "lensamount";
+		case kParamGrain: return "grain";
+		case kParamMemory: return "memory";
+		case kParamTransition: return "transition";
+		case kNumParams: break;
+	}
+	return "";
+}
 
 //------------------------------------------------------------------------------
 const ParamSpec& paramSpec (ParamId id)

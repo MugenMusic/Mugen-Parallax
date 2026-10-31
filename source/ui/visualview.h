@@ -16,7 +16,7 @@ class MugenVisualizer;
 
 // Tamanho inicial e mínimo da janela (em pontos)
 constexpr int kViewDefaultWidth = 960;
-constexpr int kViewDefaultHeight = 620;
+constexpr int kViewDefaultHeight = 680;
 constexpr int kViewMinWidth = 640;
 constexpr int kViewMinHeight = 440;
 constexpr int kViewMaxWidth = 3840;

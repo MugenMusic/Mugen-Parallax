@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.3** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.4** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -77,6 +77,22 @@ No topo do painel há **4 quadrados de cor**. Clica num para abrir o seletor de 
 
 Todos os controlos são automatizáveis na DAW. **Duplo-clique** ou **Alt + clique** num slider repõe o valor original. A janela pode ser redimensionada.
 
+### Memórias, presets e transição
+
+- **Memórias A–H** (linha por baixo do título): cada uma guarda um look completo (cena, paleta, lente, cores, todos os controlos visuais) **dentro do projeto**.
+  - Clique numa memória **vazia** → guarda o look atual.
+  - Clique numa memória **cheia** → muda para ela com transição.
+  - **Botão direito** → "Guardar look atual em…" (por cima) ou "Limpar".
+  - **Guardar** → guarda na memória selecionada (ou na primeira vazia).
+  - Letras brancas = memória com look; cinzentas = vazia; botão aceso = memória atual.
+- **Transição** (controlo no painel): Corte, 1 tempo, 2 tempos, 1, 2, 4 ou 8 compassos. Segue o tempo da DAW (ou o BPM estimado, ou 120). Durante a transição as **cenas e paletas fundem-se** e as lentes trocam suavemente; o canto mostra "Transição → …  %".
+- **Automação**: na DAW aparece o parâmetro **Memória** (Manual, A…H). Desenha-o no arranjo para mudar de look nas secções da música. "Manual" não muda nada.
+- **Biblioteca** (menu): 8 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
+  `~/Library/Application Support/Mugen/Mugen Visualizer/Presets/` (formato `.mvpreset`, texto simples — podes copiá-los para outro Mac). "Abrir pasta dos presets" abre-a no Finder.
+- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Osciloscópio Verde, Grelha no Lago, Jardim Mugen.
+
+> Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena e Modo seguro.
+
 ### Janela Palco
 
 O botão **Abrir Palco** abre uma janela só com os visuais. Arrasta-a para o segundo ecrã ou projetor e carrega em **F** (ou duplo-clique) para ecrã inteiro; **Esc** sai. O cursor esconde-se sozinho. Enquanto o Palco está aberto, a pré-visualização no plugin baixa para 30 fps para poupar a GPU. Fechar o plugin fecha também o Palco.
@@ -117,6 +133,7 @@ CMakeLists.txt                  receita de compilação
 resource/visuals.metal          shaders da GPU (cenas, feedback, pós-processamento)
 resource/Info.plist             identidade do bundle macOS
 source/params.*                 tabela de todos os parâmetros
+source/presets.*                looks: memórias, presets (texto) e presets Mugen
 source/plugin.*                 plugin VST3 (áudio passa intacto + análise)
 source/factory.cpp              nome, fabricante e categoria
 source/dsp/audioanalyzer.*      FFT, bandas, beats, BPM, forma de onda
@@ -127,13 +144,13 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.4** — memórias A–H no projeto, parâmetro Memória automatizável, Transição em tempos/compassos com fusão de cenas e paletas, Biblioteca com 8 presets Mugen e presets do utilizador em disco.
 - **0.0.3** — 5 lentes fotográficas (Película, Fuga de luz, Bokeh, Dupla exposição, Reflexo), Grão, editor de paleta com 4 cores (paleta Personalizada). Projetos da 0.0.2 abrem com a mesma paleta.
 - **0.0.2** — sincronização com a DAW, acentos fortes, Modo seguro, janela Palco, cena automática, duplo-clique para repor, cenas Maré e Vitral. Projetos feitos com a 0.0.1 abrem com a mesma cena.
 - **0.0.1** (mostrava "v1.0") — primeira versão: 5 cenas, feedback, simetria, glitch, 13 controlos.
 
 ## Próximas fases
 
-- 0.0.4 — presets com transição suave
 - 0.0.5 — cenas Raiz, Pólen e Tinta (com desenho), notas MIDI para mudar de cena
 - Depois — sidechain, Syphon, gravação de vídeo, versão Windows
 

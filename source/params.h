@@ -41,6 +41,10 @@ enum ParamId : Steinberg::uint32
 	kParamLensAmount,  // intensidade da lente
 	kParamGrain,       // grão de película (soma-se a qualquer lente)
 
+	// --- novos na 0.0.4 ---
+	kParamMemory,      // memória ativa (Manual, A..H) — automatizável
+	kParamTransition,  // duração da transição entre looks (em tempos/compassos)
+
 	kNumParams
 };
 
@@ -76,6 +80,9 @@ constexpr int kNumPalettesV002 = 4; // número de paletas até à 0.0.2 (para co
 constexpr int kPaletteCustom = 4;   // índice da paleta "Personalizada"
 constexpr int kNumCustomColors = 4; // cores do editor de paleta
 constexpr int kNumLenses = 6;
+constexpr int kNumMemories = 8;             // memórias A..H guardadas no projeto
+constexpr int kNumMemoryItems = kNumMemories + 1; // + "Manual"
+constexpr int kNumTransitions = 7;
 constexpr int kNumSymmetries = 8;
 constexpr int kNumAutoScene = 4;
 
@@ -85,6 +92,25 @@ extern const char* const kSymmetryNames[kNumSymmetries];
 extern const int kSymmetrySegments[kNumSymmetries];
 extern const char* const kAutoSceneNames[kNumAutoScene];
 extern const char* const kLensNames[kNumLenses];
+extern const char* const kMemoryNames[kNumMemoryItems];
+extern const char* const kTransitionNames[kNumTransitions];
+
+// Duração de cada opção de Transição: tempos (semínimas) e compassos.
+// Duração total = beats + bars * comprimento do compasso.
+struct TransitionLength
+{
+	double beats;
+	double bars;
+};
+extern const TransitionLength kTransitionLengths[kNumTransitions];
+
+// Faz parte do "look" (o que as memórias e presets guardam)?
+// Ficam de fora: Bypass, Sensibilidade (calibração), Sinc. DAW, Auto cena,
+// Modo seguro, Memória e Transição.
+bool paramInLook (ParamId id);
+
+// Nome curto em ASCII usado nos ficheiros de preset (nunca muda).
+const char* paramKey (ParamId id);
 extern const unsigned int kDefaultCustomColors[kNumCustomColors]; // 0xRRGGBB
 extern const int kAutoSceneBars[kNumAutoScene]; // 0 = desligado
 

@@ -8,6 +8,9 @@
 //     2 Draco      dragão biomecânico sintético num vazio de néon
 //     3 Imagem     a tua imagem: 5 efeitos líquidos (Mármore, Arrasto, Derreter,
 //                  Redemoinho, Cromado) e 4 em 3D (Relevo, Janela, Túnel, Esfera)
+//     4 Astra      (0.0.15) voo por um campo de estrelas com dispersão cromática
+//  0.0.15: o Draco tem 4 formas; todas as cenas ouvem kick, percussão, hi-hats,
+//  melodia e efeitos; o feedback deixou de fazer zoom nas cenas 3D (tremia).
 //
 //  Passo 1 (mv_feedback): desenha a cena numa textura HDR, com um pouco de
 //  rasto do frame anterior. Passo 2 (mv_post): simetria, glitch, lentes,
@@ -26,10 +29,13 @@
 //   35 cena de destino 36 fusão de cenas 37 paleta de destino 38 fusão de paletas
 //   39 número de pontos do pincel 40 proporção da imagem 41 efeito de imagem
 //   42 há imagem 43 peso da cena Imagem 44 ângulo da imagem 45 zoom da imagem
-//   46 Tingir 47 (livre) 48 inclinação 49 calma do feedback 50..53 livres
+//   46 Tingir 47 (livre) 48 inclinação 49 calma do feedback
+//   50 percussão 51 hi-hats 52 melodia 53 efeitos ("ar")   (0.0.15)
 //   54 bloom 55 desempenho (0 Eco · 1 Equilibrado · 2 Máximo)
 //   56..63 imagem líquida: velocidade, escala, detalhe, fluidez, contraste,
 //          mistura, espelho, tempo do fluxo
+//   64 Draco forma A 65 Draco forma B 66 metamorfose (0..1) 67 semente da percussão
+//   68 Astra densidade 69 Astra dispersão 70 Astra velocidade 71 Astra distância voada
 //  buffers: 1 64 bandas · 2 forma de onda · 3 picos · 4 ondulações · 5 cores
 //           da paleta Personalizada · 6 pincel · 7 (livre)
 // =============================================================================
@@ -574,7 +580,9 @@ float3 sceneNagasaki (float2 p, constant float* U, constant float* S, int pal, f
         {
             float e = specAt (S, fract (lanternId * 7.0));
             float paper = 0.6 + 0.4 * vnoise (pos.xy * 60.0);
-            surf = lantC * paper * (0.6 + 2.0 * e + 1.2 * beat) * (0.6 + 0.4 * smoothstep (0.0, 0.15, pos.y));
+            // 0.0.15: na percussão algumas lanternas (ao acaso) dão um clarão
+            float percFlash = step (0.62, hash21 (float2 (lanternId * 3.1, floor (U[67])))) * U[50];
+            surf = lantC * paper * (0.6 + 2.0 * e + 0.8 * beat + 3.0 * percFlash) * (0.6 + 0.4 * smoothstep (0.0, 0.15, pos.y));
         }
         else
         {
@@ -585,7 +593,7 @@ float3 sceneNagasaki (float2 p, constant float* U, constant float* S, int pal, f
             surf = lacquer * (0.08 + 0.9 * diff + 0.25 * back);
             surf += env * (0.04 + 0.5 * fres) * (mat == 1 ? 1.4 : 0.8);
             surf += float3 (1.0, 0.75, 0.35) * pow (max (dot (reflect (-sunDir, n), -rd), 0.0), 30.0) * 0.6;
-            surf += lantC * (0.04 + 0.5 * wave + 0.25 * gateE * U[7]) * (mat == 0 ? 1.0 : 0.3);
+            surf += lantC * (0.04 + 0.5 * wave + 0.25 * gateE * U[7] + 0.35 * U[52]) * (mat == 0 ? 1.0 : 0.3);   // a melodia doura os torii
         }
         // nevoeiro de distância
         float fog = 1.0 - exp (-tt * 0.045);
@@ -648,9 +656,9 @@ float3 sceneNagasaki (float2 p, constant float* U, constant float* S, int pal, f
 
     // bruma baixa a correr por cima da água
     float mist = (1.0 - smoothstep (-0.02, 0.08, sp.y)) * vnoise (float2 (sp.x * 3.0 + t * 0.05, sp.y * 8.0 - t * 0.02));
-    col += float3 (0.35, 0.22, 0.30) * mist * 0.18;
-    col += lantC * glow;
-    col += nagaPetals (sp, t, U, S, U[28]);
+    col += float3 (0.35, 0.22, 0.30) * mist * (0.18 + 0.35 * U[53]);       // os efeitos levantam a névoa
+    col += lantC * glow * (1.0 + 1.5 * U[50]);
+    col += nagaPetals (sp, t, U, S, clamp (U[28] * 0.6 + U[51] * 0.9, 0.0, 1.0));   // os hi-hats soltam pétalas
     return max (hueRotate (col, U[21] * 6.2831853), float3 (0.0));
 }
 // ===========================================================================
@@ -839,15 +847,15 @@ float3 sceneGaia (float2 p, constant float* U, constant float* S, int pal, float
             float clusters = smoothstep (0.42, 0.62, fbm3 (q * 4.0 + 20.0, 3));
             float e2 = specAt (S, fract (cellH * 13.0));
             float3 lifeC = palette (C, U, 0.75 + cellH * 0.1, pal, hue);
-            c3 += lifeC * dot0 * clusters * land * night * (0.3 + 2.5 * e2) * (1.0 - cloud);
+            c3 += lifeC * dot0 * clusters * land * night * (0.3 + 2.5 * e2 + 1.2 * U[52]) * (1.0 - cloud);   // a melodia acende as cidades/vida
             // relâmpagos nas nuvens nos beats
             float3 bg = qc * 9.0;
             float3 bc = floor (bg);
-            float bh = hash31 (bc + floor (U[24]));
+            float bh = hash31 (bc + floor (U[24]) + floor (U[67]) * 7.0);
             float3 bo = float3 (hash31 (bc + 1.3), hash31 (bc + 2.9), hash31 (bc + 5.1)) - 0.5;
             float3 bf = fract (bg) - 0.5 - bo * 0.6;
             float bolt = step (0.82, bh) * exp (-dot (bf, bf) * 40.0) * cloud;
-            c3 += float3 (0.75, 0.8, 1.0) * bolt * beat * 3.0 * (0.3 + night);
+            c3 += float3 (0.75, 0.8, 1.0) * bolt * (beat * 2.0 + U[50] * 2.5) * (0.3 + night);   // relâmpagos: kick e percussão
         }
 
         // atmosfera vista contra a superfície (mais espessa nas bordas)
@@ -882,20 +890,24 @@ float3 sceneGaia (float2 p, constant float* U, constant float* S, int pal, float
         float rays = 0.35 + 0.65 * pow (0.5 + 0.5 * sin (lon * 70.0 + 4.0 * vnoise (float2 (lon * 8.0, t * 0.3))), 3.0);
         float aur = curtain * waves * rays * (1.0 - lit) * clamp (len * 6.0, 0.0, 1.0);
         float3 aurC = mix (float3 (0.2, 1.0, 0.5), palette (C, U, 0.75, pal, hue), float3 (0.45));
-        col += aurC * aur * (0.25 + 1.8 * U[8] + 0.6 * beat);
+        col += aurC * aur * (0.25 + 1.2 * U[8] + 1.2 * U[51] + 1.0 * U[53] + 0.3 * beat);   // auroras: hi-hats e efeitos
     }
     return max (hueRotate (col, U[21] * 6.2831853), float3 (0.0));
 }
 // ===========================================================================
-//  2 — DRACO
-//  Um dragão sintético: uma coluna vertebral biomecânica, infinita, que
-//  serpenteia por um vazio de néon. Cada vértebra é um anel hexagonal de metal
-//  escuro com espinhos dorsais e costelas, unidas por um cordão de energia.
-//  As juntas acendem com o espetro (cada vértebra ouve uma banda), um pulso de
-//  luz corre pela espinha em cada beat, e anéis holográficos rodam à volta
-//  dela. Por baixo, uma grelha holográfica infinita; no céu, a constelação
-//  do Dragão ligada por linhas. A câmara voa ao lado da criatura; os graves
-//  aceleram o voo.
+//  2 — DRACO (refeito na 0.0.15)
+//  Um dragão sintético: uma coluna vertebral biomecânica feita de anéis
+//  hexagonais de metal escuro, com espinhos e costelas, unidos por um cordão
+//  de energia, num vazio de néon. Agora tem 4 FORMAS e passa de uma para a
+//  outra com uma metamorfose suave (sozinho nos drops, ou fixo no controlo
+//  Forma):
+//    0 Serpente  serpenteia em S e a câmara voa ao lado
+//    1 Espiral   enrola-se à volta da câmara: voamos por dentro da espiral
+//    2 Trança    três espinhas entrançadas a rodar umas à volta das outras
+//    3 Anel      o dragão morde a cauda (ouroboros); a câmara orbita-o
+//  Som: o kick manda um pulso de luz pela espinha · a percussão acende
+//  vértebras soltas · os hi-hats fazem piscar os anéis holográficos · a
+//  melodia aquece o cordão de energia · os efeitos ("ar") acendem a grelha.
 // ===========================================================================
 constant float kDracoSeg = 0.46;   // comprimento de cada vértebra
 
@@ -911,44 +923,82 @@ float dracoHex (float2 p, float r)
     return max (dot (p, float2 (0.8660254, 0.5)), p.y) - r;
 }
 
-// mat: 0 metal · 1 cordão de energia · 2 anel holográfico
-float dracoMap (float3 p, float t, thread int& mat, thread float& segId)
+// Transforma o ponto para as coordenadas da espinha: 'xy' = corte transversal
+// (centro da espinha em 0,0), devolve a coordenada ao longo da espinha.
+float dracoDomain (float3 p, float t, int form, thread float2& xy, thread float& strand)
 {
-    float2 c = dracoPath (p.z, t);
-    float3 q = float3 (p.xy - c, p.z);
-    segId = floor (q.z / kDracoSeg);
-    float zz = q.z - (segId + 0.5) * kDracoSeg;
-    float2 xy = q.xy;
+    strand = 0.0;
+    if (form == 1)
+    {
+        // espiral à volta do eixo z (a câmara vai lá dentro)
+        float a = p.z * 0.55 + t * 0.35;
+        xy = p.xy - 1.25 * float2 (cos (a), sin (a));
+        return p.z;
+    }
+    if (form == 2)
+    {
+        // trança: torcer e repetir 3 vezes à volta do eixo (3 espinhas pelo preço de 1)
+        float2 q = rot2 (-(p.z * 0.45 + t * 0.25)) * (p.xy - dracoPath (p.z, t) * 0.5);
+        float ang = atan2 (q.y, q.x);
+        const float sector = 2.0943951;
+        strand = floor ((ang + sector * 0.5) / sector);
+        ang = ang - sector * strand;
+        float r = length (q);
+        xy = float2 (r * cos (ang) - 0.62, r * sin (ang));
+        return p.z + strand * 0.15;
+    }
+    if (form == 3)
+    {
+        // anel (ouroboros) deitado no plano xz, com o corpo a ondular
+        const float R = 3.0;
+        float ang = atan2 (p.z, p.x);
+        float rr = length (p.xz);
+        xy = float2 (rr - R - 0.25 * sin (ang * 5.0 + t * 0.8), p.y - 0.2 * sin (ang * 3.0 - t * 0.6));
+        return ang * R + t * 0.6;   // a criatura desliza ao longo do anel
+    }
+    xy = p.xy - dracoPath (p.z, t);
+    return p.z;
+}
 
-    // cordão de energia contínuo
+// Uma vértebra (no corte transversal xy e posição 'along'). mat: 0 metal · 1 cordão · 2 anel holográfico
+float dracoVertebra (float2 xy, float along, float t, thread int& mat, thread float& segId)
+{
+    segId = floor (along / kDracoSeg);
+    float zz = along - (segId + 0.5) * kDracoSeg;
     float cord = length (xy) - 0.075;
-    // corpo da vértebra (cilindro arredondado)
     float centrum = max (length (xy) - 0.17, abs (zz) - 0.13) - 0.02;
-    // anel hexagonal (oco) com bisel
     float hx = dracoHex (xy, 0.30);
     float ring = max (max (hx, -(dracoHex (xy, 0.20))), abs (zz) - 0.035) - 0.008;
-    // espinho dorsal (lâmina que aponta para trás)
-    float3 sp = float3 (xy.x, xy.y, zz);
-    float h = clamp ((sp.y - 0.25) / 0.38, 0.0, 1.0);
-    float blade = max (max (abs (sp.x) - 0.018 * (1.0 - h), abs (sp.z + h * 0.16) - 0.06 * (1.0 - h * 0.85)), max (0.25 - sp.y, sp.y - 0.63));
-    // costelas: duas lâminas curvas para os lados e para baixo
+    float h = clamp ((xy.y - 0.25) / 0.38, 0.0, 1.0);
+    float blade = max (max (abs (xy.x) - 0.018 * (1.0 - h), abs (zz + h * 0.16) - 0.06 * (1.0 - h * 0.85)), max (0.25 - xy.y, xy.y - 0.63));
     float3 rq = float3 (abs (xy.x), xy.y, zz);
-    float ribs = rpCapsule (rq, float3 (0.22, -0.02, 0.0), float3 (0.46, -0.22, -0.05), 0.022 * 1.0);
+    float ribs = rpCapsule (rq, float3 (0.22, -0.02, 0.0), float3 (0.46, -0.22, -0.05), 0.022);
     ribs = min (ribs, rpCapsule (rq, float3 (0.46, -0.22, -0.05), float3 (0.50, -0.46, -0.10), 0.014));
     float metal = min (min (centrum, ring), min (blade, ribs));
-    metal = rpSmin (metal, centrum, 0.03);
-
-    // anéis holográficos: um em cada 9 vértebras, a rodar
     float holo = 1.0e9;
     if (fmod (abs (segId), 9.0) < 0.5)
     {
         float2 hq = rot2 (t * 0.6 + segId) * xy;
         holo = length (float2 (length (hq) - 0.72, zz)) - 0.006;
     }
-
     float d = min (min (metal, cord), holo);
     mat = (d == cord) ? 1 : ((d == holo) ? 2 : 0);
-    return d * 0.6;    // o caminho curva: passos mais curtos
+    return d;
+}
+
+// Distância à criatura. Metamorfose entre formas (formA → formB): o corpo
+// encolhe até ficar só o cordão de energia, troca de forma e volta a crescer.
+// (é estável: nunca há duas geometrias misturadas a confundir o raymarching)
+float dracoMap (float3 p, float t, int formA, int formB, float mixAB, thread int& mat, thread float& segId,
+                thread float& cordDist, thread float& strand)
+{
+    int form = mixAB < 0.5 ? formA : formB;
+    float s = (formA == formB) ? 1.0 : 1.0 - 0.85 * sin (clamp (mixAB, 0.0, 1.0) * 3.14159265);
+    float2 xy;
+    float along = dracoDomain (p, t, form, xy, strand);
+    float d = dracoVertebra (xy / s, along, t, mat, segId) * s;
+    cordDist = length (xy);
+    return d * 0.6;    // o espaço curva: passos mais curtos
 }
 
 float3 dracoEnv (float3 d, constant float* U, constant float4* C, int pal, float hue)
@@ -958,39 +1008,73 @@ float3 dracoEnv (float3 d, constant float* U, constant float4* C, int pal, float
     float3 c = mix (float3 (0.005, 0.006, 0.015), b * 0.12, float3 (smoothstep (-0.4, 0.6, d.y)));
     c += a * pow (max (dot (d, normalize (float3 (-0.6, 0.5, 0.3))), 0.0), 8.0) * 1.2;
     c += float3 (0.8, 0.9, 1.0) * pow (max (dot (d, normalize (float3 (0.7, 0.4, -0.4))), 0.0), 20.0) * 1.5;
-    c += b * exp (-abs (d.y + 0.15) * 14.0) * 0.4;   // horizonte de néon
+    c += b * exp (-abs (d.y + 0.15) * 14.0) * 0.4;
     return c;
+}
+
+// Câmara de cada forma
+void dracoCamera (int form, float t, float travel, constant float* U, thread float3& ro, thread float3& target)
+{
+    float tilt = (U[48] - 0.25) * 1.5;
+    if (form == 1)
+    {
+        // dentro da espiral, a olhar para a frente, com um rolar lento
+        ro = float3 (0.12 * sin (t * 0.2), 0.12 * cos (t * 0.17) + tilt * 0.3, travel);
+        target = ro + float3 (0.3 * sin (t * 0.07 + U[17] * 2.0), 0.2 * cos (t * 0.05), 3.0);
+        return;
+    }
+    if (form == 3)
+    {
+        // a orbitar o anel por fora, por cima
+        float orb = t * 0.07 + U[17] * 2.0;
+        float dist = 7.0 - U[16] * 2.0;
+        ro = float3 (cos (orb) * dist, 2.2 + tilt * 2.0, sin (orb) * dist);
+        target = float3 (0.0, -0.3, 0.0);
+        return;
+    }
+    float side = (form == 2 ? 2.8 : 2.3) - U[16] * 0.9;
+    float orbit = 0.25 * t * (form == 2 ? 0.4 : 0.2) + 0.6 * sin (t * 0.05) + U[17] * 1.4;
+    float2 c0 = form == 2 ? dracoPath (travel, t) * 0.5 : dracoPath (travel, t);
+    float2 c1 = form == 2 ? dracoPath (travel + 3.5, t) * 0.5 : dracoPath (travel + 3.5, t);
+    ro = float3 (c0.x + cos (orbit) * side, c0.y + 0.55 + tilt + sin (orbit) * 0.4, travel - 1.2);
+    target = float3 (c1, travel + 3.5);
 }
 
 float3 sceneDraco (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
 {
     float t = U[0];
     float beat = U[11] * U[20];
+    float perc = U[50];                 // percussão (caixa, palmas, toms)
+    float hats = U[51];                 // hi-hats / shakers
+    float melody = U[52];               // energia tonal (voz, synths)
+    float air = U[53];                  // efeitos / ruído / risers
     float2 sp = float2 (p.x, -p.y);
     int perf = int (U[55] + 0.5);
-    float3 neonA = palette (C, U, 0.70, pal, hue);
+    int formA = int (U[64] + 0.5);
+    int formB = int (U[65] + 0.5);
+    float mixAB = clamp (U[66], 0.0, 1.0);
+    float3 neonA = palette (C, U, 0.70 + melody * 0.08, pal, hue);
     float3 neonB = palette (C, U, 0.40, pal, hue);
 
-    // câmara: voa ao lado da espinha e olha um pouco à frente
     float travel = t * 0.55 + U[25] * 0.6;
-    float side = 2.3 - U[16] * 0.9;
-    float orbit = 0.6 * sin (t * 0.05) + U[17] * 1.4;
-    float2 pc = dracoPath (travel, t);
-    float3 target = float3 (dracoPath (travel + 3.5, t), travel + 3.5);
-    float3 ro = float3 (pc.x + cos (orbit) * side, pc.y + 0.55 + (U[48] - 0.25) * 1.5 + sin (orbit) * 0.4, travel - 1.2);
+    float3 roA, tgA, roB, tgB;
+    dracoCamera (formA, t, travel, U, roA, tgA);
+    dracoCamera (formB, t, travel, U, roB, tgB);
+    float camMix = smoothstep (0.0, 1.0, mixAB);
+    float3 ro = mix (roA, roB, float3 (camMix));
+    float3 target = mix (tgA, tgB, float3 (camMix));
     float3 rt, up;
     float3 rd = kitRay (ro, target, sp, 1.6, rt, up);
 
-    // --- fundo: vazio, constelação do Dragão, grelha holográfica -------------
+    // --- fundo ---------------------------------------------------------------
     float3 col = dracoEnv (rd, U, C, pal, hue) * 0.5;
     {
-        // estrelas
         float2 sd = float2 (atan2 (rd.x, rd.z), rd.y) * 90.0;
         float2 scell = floor (sd);
         float sh = hash21 (scell);
         float2 sf = fract (sd) - 0.5;
-        col += float3 (0.8, 0.9, 1.0) * step (0.97, sh) * exp (-dot (sf, sf) * 60.0) * 0.9;
-        // constelação: 9 estrelas ligadas, numa zona fixa do céu
+        float tw = 0.7 + 0.3 * sin (t * 3.0 + sh * 40.0) * hats;
+        col += float3 (0.8, 0.9, 1.0) * step (0.97, sh) * exp (-dot (sf, sf) * 60.0) * 0.9 * tw;
         float2 cs = float2 (atan2 (rd.x, rd.z), rd.y) * 3.0;
         float lines = 0.0, stars = 0.0;
         float2 prev = float2 (0.0);
@@ -1007,8 +1091,7 @@ float3 sceneDraco (float2 p, constant float* U, constant float* S, int pal, floa
             }
             prev = s0;
         }
-        col += neonA * (lines * 0.25 + stars * 1.6);
-        // grelha holográfica lá em baixo
+        col += neonA * (lines * (0.2 + 0.4 * melody) + stars * 1.6);
         float planeY = -2.2;
         if (rd.y < -0.01)
         {
@@ -1018,26 +1101,24 @@ float3 sceneDraco (float2 p, constant float* U, constant float* S, int pal, floa
             float grid = exp (-min (gl.x, gl.y) * 60.0 / (1.0 + tp * 0.05));
             float scan = exp (-sq (fract (gp.z * 0.05 - t * 0.2) - 0.5) * 80.0);
             float fade = exp (-tp * 0.06);
-            col += neonB * grid * fade * (0.35 + 0.8 * U[6]) + neonA * scan * fade * 0.3 * grid;
+            col += neonB * grid * fade * (0.3 + 0.5 * U[6] + 0.6 * air) + neonA * scan * fade * (0.2 + 0.8 * air) * grid;
         }
     }
 
-    // --- raymarching da criatura ---------------------------------------------
-    const int maxSteps = perf == 0 ? 60 : 100;
+    // --- raymarching ---------------------------------------------------------
+    const int maxSteps = perf == 0 ? 60 : 110;
     float tt = 0.05;
     int mat = 0;
-    float segId = 0.0;
+    float segId = 0.0, strand = 0.0, cordDist = 1.0;
     bool hit = false;
     float glowCord = 0.0, glowHolo = 0.0;
-    for (int i = 0; i < 100; ++i)
+    for (int i = 0; i < 110; ++i)
     {
         if (i >= maxSteps)
             break;
         float3 pos = ro + rd * tt;
-        float d = dracoMap (pos, t, mat, segId);
-        float2 c = dracoPath (pos.z, t);
-        float dc = length (pos.xy - c);
-        glowCord += exp (-dc * 18.0) * 0.012;
+        float d = dracoMap (pos, t, formA, formB, mixAB, mat, segId, cordDist, strand);
+        glowCord += exp (-cordDist * 18.0) * 0.012;
         if (mat == 2)
             glowHolo += exp (-d * 120.0) * 0.05;
         if (d < 0.0006 * (1.0 + tt))
@@ -1046,15 +1127,13 @@ float3 sceneDraco (float2 p, constant float* U, constant float* S, int pal, floa
             break;
         }
         tt += d;
-        if (tt > 22.0)
+        if (tt > 26.0)
             break;
     }
-    // pulso que corre pela espinha em cada beat
-    float pulseZ = travel + 6.0 - fract (U[24]) * 10.0;
-
+    float pulsePos = fract (U[24]);      // o pulso do kick corre pela espinha
     float3 cordC = mix (neonA, float3 (1.0), float3 (0.25));
-    col += cordC * glowCord * (0.5 + 1.2 * U[4] + 1.5 * beat);
-    col += neonB * glowHolo * (0.6 + 1.5 * U[8]);
+    col += cordC * glowCord * (0.4 + 0.8 * U[4] + 1.2 * melody + 1.2 * beat);
+    col += neonB * glowHolo * (0.5 + 2.5 * hats);
 
     if (hit)
     {
@@ -1062,34 +1141,33 @@ float3 sceneDraco (float2 p, constant float* U, constant float* S, int pal, floa
         const float2 k2 = float2 (1.0, -1.0);
         const float ne = 0.0012;
         int m2;
-        float s2;
-        float3 n = normalize (k2.xyy * dracoMap (pos + k2.xyy * ne, t, m2, s2) +
-                              k2.yyx * dracoMap (pos + k2.yyx * ne, t, m2, s2) +
-                              k2.yxy * dracoMap (pos + k2.yxy * ne, t, m2, s2) +
-                              k2.xxx * dracoMap (pos + k2.xxx * ne, t, m2, s2));
+        float s2, c2, st2;
+        float3 n = normalize (k2.xyy * dracoMap (pos + k2.xyy * ne, t, formA, formB, mixAB, m2, s2, c2, st2) +
+                              k2.yyx * dracoMap (pos + k2.yyx * ne, t, formA, formB, mixAB, m2, s2, c2, st2) +
+                              k2.yxy * dracoMap (pos + k2.yxy * ne, t, formA, formB, mixAB, m2, s2, c2, st2) +
+                              k2.xxx * dracoMap (pos + k2.xxx * ne, t, formA, formB, mixAB, m2, s2, c2, st2));
         float3 v = -rd;
         float ndv = max (dot (n, v), 0.0);
-        float e = specAt (S, fract (segId * 0.071 + 0.5));
-        float pulse = exp (-sq ((pos.z - pulseZ) / 0.6)) * beat;
+        float sid = segId + strand * 37.0;
+        float e = specAt (S, fract (sid * 0.071 + 0.5));
+        // pulso do kick: uma onda que percorre as vértebras
+        float pulse = exp (-sq ((fract (sid * 0.04) - pulsePos) / 0.06)) * beat;
+        // percussão: vértebras soltas acendem por inteiro
+        float percLit = step (0.82, hash21 (float2 (sid, floor (U[67])))) * perc;
         float3 c3;
         if (mat == 1)
-        {
-            c3 = cordC * (1.5 + 2.5 * e + 4.0 * pulse);
-        }
+            c3 = cordC * (1.5 + 2.5 * e + 3.0 * pulse + 2.0 * melody);
         else if (mat == 2)
-        {
-            c3 = neonB * 2.0;
-        }
+            c3 = neonB * (1.5 + 3.0 * hats);
         else
         {
-            // metal escuro com reflexos de néon + oclusão
             float ao = 0.0;
             for (int i = 1; i <= 4; ++i)
             {
                 float hgt = 0.03 * float (i);
                 int m3;
-                float s3;
-                ao += (hgt - dracoMap (pos + n * hgt, t, m3, s3) / 0.6) / exp2 (float (i));
+                float s3, c3d, st3;
+                ao += (hgt - dracoMap (pos + n * hgt, t, formA, formB, mixAB, m3, s3, c3d, st3) / 0.6) / exp2 (float (i));
             }
             ao = clamp (1.0 - 3.0 * ao, 0.0, 1.0);
             float3 env = dracoEnv (reflect (rd, n), U, C, pal, hue);
@@ -1098,21 +1176,24 @@ float3 sceneDraco (float2 p, constant float* U, constant float* S, int pal, floa
             float3 L = normalize (float3 (-0.6, 0.5, 0.3));
             c3 = base * (0.2 + 1.2 * max (dot (n, L), 0.0)) + env * fres * 0.7;
             c3 *= 0.35 + 0.65 * ao;
-            // juntas a acender: arestas do anel hexagonal e pontas dos espinhos
-            float2 cc = dracoPath (pos.z, t);
-            float2 xy = pos.xy - cc;
-            float zz = (pos.z) - (floor (pos.z / kDracoSeg) + 0.5) * kDracoSeg;
+            // arestas de néon (no corte transversal da forma atual)
+            float2 xy;
+            float stx;
+            int fNow = mixAB > 0.5 ? formB : formA;
+            float along = dracoDomain (pos, t, fNow, xy, stx);
+            float zz = along - (floor (along / kDracoSeg) + 0.5) * kDracoSeg;
             float edge = exp (-sq (dracoHex (xy, 0.30) / 0.012)) * exp (-sq ((abs (zz) - 0.035) / 0.01));
             float tip = smoothstep (0.5, 0.62, xy.y);
             float seam = exp (-sq (abs (zz) - 0.13) / 0.0002) * step (length (xy), 0.2);
-            c3 += neonA * (edge * (0.3 + 2.5 * e) + tip * (0.4 + 1.5 * e) + seam * 0.8) * (1.0 + 3.0 * pulse);
-            c3 += cordC * pulse * 0.6;
+            c3 += neonA * (edge * (0.3 + 2.2 * e) + tip * (0.4 + 1.2 * e) + seam * 0.8) * (1.0 + 3.0 * pulse + 4.0 * percLit);
+            c3 += cordC * (pulse * 0.6 + percLit * 0.5);
         }
-        float fog = 1.0 - exp (-tt * 0.07);
+        float fog = 1.0 - exp (-tt * 0.06);
         col = mix (c3, col, float3 (fog));
     }
-    // poeira de dados a passar
-    col += kitDust (sp, t * 1.4, U[25] * 0.5, U, S, C, pal, hue) * 0.6;
+    // flash suave na metamorfose (esconde a costura entre formas)
+    col += neonA * exp (-sq ((mixAB - 0.5) / 0.15)) * 0.06 * step (0.001, mixAB) * step (mixAB, 0.999);
+    col += kitDust (sp, t * 1.4, U[25] * 0.5, U, S, C, pal, hue) * (0.4 + 0.6 * hats);
     return max (hueRotate (col, U[21] * 6.2831853), float3 (0.0));
 }
 // ===========================================================================
@@ -1243,7 +1324,7 @@ float2 liqMirror (float2 uv, int mirror, float T)
 float liqFlow (constant float* U, float T)
 {
     float breathe = 0.55 + 0.45 * sin (T * 0.21);
-    return U[59] * (0.35 + 0.65 * breathe) * (0.7 + 0.8 * U[6]) + 0.12 * U[11] * U[20];
+    return U[59] * (0.35 + 0.65 * breathe) * (0.7 + 0.6 * U[6] + 0.5 * U[52]) + 0.06 * U[53];   // 0.0.15: sem saltos no beat; a melodia e os efeitos fazem fluir
 }
 
 // Deformação de mármore (dois níveis de "domain warping"); devolve as novas
@@ -1364,10 +1445,19 @@ float3 liquidImage (int mode, float2 uv, float aspect, constant float* U, consta
         }
     }
 
-    c = liqContrast (c, U[60]);
-    // brilho que corre pelas zonas onde o líquido mais roda (com os agudos)
-    c += palette (C, U, 0.75 + sw * 0.2, pal, hue) * smoothstep (1.0, 1.4, sw) * U[8] * 0.25;
-    c += c * U[11] * U[20] * 0.18;
+    // percussão: um "soco" de contraste (sem mexer na forma)
+    c = liqContrast (c, clamp (U[60] + 0.18 * U[50], 0.0, 1.0));
+    // brilho que corre pelas zonas onde o líquido mais roda (agudos + hi-hats)
+    c += palette (C, U, 0.75 + sw * 0.2, pal, hue) * smoothstep (1.0, 1.4, sw) * (U[8] * 0.2 + U[51] * 0.45);
+    // hi-hats: pequenos brilhos que faíscam nas zonas claras
+    {
+        float2 gc = floor (uv * float2 (aspect, 1.0) * 70.0);
+        float g = step (0.985, hash21 (gc + floor (U[0] * 12.0)));
+        c += float3 (1.0) * g * smoothstep (0.55, 0.9, imgLuma (c)) * U[51] * 0.8;
+    }
+    // efeitos ("ar"): a cor deriva devagar
+    c = hueRotate (c, U[53] * 0.35 * sin (U[0] * 0.3));
+    c += c * U[11] * U[20] * 0.08;
     return mix (orig, c, float3 (clamp (U[61], 0.0, 1.0)));
 }
 
@@ -1384,7 +1474,7 @@ float3 sceneImage3D (float2 uv, float2 p, float aspect, constant float* U, const
     bool hasImg = U[42] > 0.5;
     float2 sp = float2 (p.x, -p.y);
     int perf = int (U[55] + 0.5);
-    float depth = 0.05 + 0.25 * U[18] + 0.04 * U[6];      // Distorção = profundidade
+    float depth = 0.05 + 0.25 * U[18] + 0.03 * U[6];      // Distorção = profundidade
     float3 c = float3 (0.0);
 
     // fundo: estúdio escuro com pó
@@ -1536,7 +1626,7 @@ float3 sceneImage3D (float2 uv, float2 p, float aspect, constant float* U, const
         float3 ro = float3 (0.0, sin (camP), cos (camP)) * dist;
         float3 rt, up;
         float3 rd = kitRay (ro, float3 (0.0), sp, 1.8, rt, up);
-        float R = 0.85 + 0.03 * beat;
+        float R = 0.85;   // 0.0.15: o raio já não salta no beat
         float2 hh = float2 (-1.0);
         {
             float b = dot (ro, rd);
@@ -1581,6 +1671,194 @@ float3 sceneImage3D (float2 uv, float2 p, float aspect, constant float* U, const
     return imgCompensate (c, U);
 }
 // Escolhe a cena pelo número
+// ===========================================================================
+//  4 — ASTRA (nova na 0.0.15)
+//  Voo através de um campo de estrelas denso. As estrelas nascem minúsculas
+//  no ponto de fuga e vêm na nossa direção, cada vez maiores e mais rápidas,
+//  esticando-se em riscos radiais com dispersão cromática (o vermelho vai à
+//  frente, o azul fica para trás, como numa lente real). De vez em quando
+//  passa mesmo ao nosso lado uma estrela grande e desfocada (bokeh), com
+//  aro cromático e um clarão em cruz. Atrás, nebulosas finas a escorrer.
+//
+//  Como funciona (para quem quiser perceber o código): em coordenadas
+//  log-polares (ângulo, log do raio) uma viagem em frente é só deslizar o
+//  log do raio. Cada camada é uma grelha nesse espaço; cada célula pode ter
+//  uma estrela. Camadas com densidades e velocidades diferentes dão paralaxe
+//  e profundidade. O rasto de cada estrela é um segmento na direção radial.
+//
+//  Som: o kick acelera o voo · os acentos fazem um salto ao hiperespaço
+//  (riscos longos) · a percussão faz explodir estrelas soltas · os hi-hats
+//  fazem cintilar · a melodia dá cor às nebulosas · os efeitos ("ar")
+//  aumentam a dispersão cromática e o brilho do gás.
+// ===========================================================================
+
+// Uma camada de estrelas. Devolve luz RGB (cada canal com o seu desvio cromático).
+float3 astraLayer (float ang, float lr, float r, float px, int layer, float travel, float streak,
+                   float chroma, float density, float perc, float hats, float percSeed, float t,
+                   constant float* U, constant float4* C, int pal, float hue)
+{
+    float fl = float (layer);
+    float na = floor (70.0 + fl * 38.0);               // células à volta (mais = estrelas mais finas)
+    float nr = na * 0.16;                               // células ao longo do raio (em log)
+    float speedK = 0.75 + fl * 0.09;                    // paralaxe: camadas a velocidades diferentes
+    float rad = 0.0042 - fl * 0.0003;                   // raio da estrela (relativo à distância ao centro)
+    float a = ang * na;
+    float ia = floor (a);
+    float fa = a - ia;
+    float wrapA = fmod (ia + na, na);                    // a célula do ângulo dá a volta completa
+    float l = (lr - travel * speedK) * nr;
+    float il = floor (l);
+    float streakCells = streak * speedK * nr;
+    int reach = min (int (streakCells) + 1, 10);
+    float3 acc = float3 (0.0);
+    for (int k = -1; k <= 10; ++k)
+    {
+        if (k > reach)
+            break;
+        float cl = il + float (k);                        // a estrela está mais para fora; o rasto vem para dentro
+        float2 cid = float2 (wrapA + fl * 913.0, cl);
+        float h = hash21 (cid);
+        if (h > density)
+            continue;
+        float h2 = hash21 (cid + 17.3);
+        float h3 = hash21 (cid + 41.9);
+        float sa = 0.2 + 0.6 * h2;                         // posição dentro da célula
+        float sl = cl + 0.15 + 0.7 * h3;
+        float da = (fa - sa) / na * 6.2831853;            // distância angular (relativa a r)
+        float bright = 0.35 + 0.65 * fract (h * 97.31);
+        bright *= 1.0 + hats * 0.9 * sin (t * 23.0 + h2 * 60.0);              // cintilar
+        float burst = step (0.86, hash21 (cid + percSeed * 3.7)) * perc;    // percussão
+        bright *= 1.0 + 5.0 * burst;
+        float rr = rad * (0.5 + 0.8 * h2 + 1.6 * step (0.93, h3)) * (1.0 + 0.8 * burst);   // algumas estrelas maiores
+        // a cor da estrela: entre branco-azulado e a paleta
+        float3 tint = mix (float3 (0.85, 0.92, 1.0), palette (C, U, fract (h3 * 3.1), pal, hue), float3 (0.35 * fract (h * 13.7)));
+        // três canais: o vermelho mais para fora, o azul mais para dentro
+        for (int c = 0; c < 3; ++c)
+        {
+            float shift = (float (c) - 1.0) * chroma * (0.4 + 2.5 * streak) * nr * 0.012;
+            float centre = sl - shift;
+            // segmento radial: da estrela (centre) até centre - streakCells
+            float dl = l - centre;
+            float seg = clamp (dl, -streakCells, 0.0);
+            float dr = (dl - seg) / nr;                    // em log ≈ relativo a r
+            float d = length (float2 (da, dr)) * r;        // distância real no ecrã
+            float w = max (rr * r, px);                    // nunca mais fino do que 1 pixel
+            float energy = sq (rr * r / w);                // conserva a energia das estrelas minúsculas
+            float tail = 1.0 + 0.6 * seg / max (streakCells, 0.001);   // o rasto desvanece para trás
+            float v = exp (-sq (d / w)) * energy * tail * bright;
+            v += exp (-d / (w * 2.5)) * 0.03 * energy * bright;        // halo
+            acc[c] += v * tint[c];
+        }
+    }
+    return acc;
+}
+
+float3 sceneAstra (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
+{
+    float t = U[0];
+    float perc = U[50];
+    float hats = U[51];
+    float melody = U[52];
+    float air = U[53];
+    float percSeed = U[67];
+    float density = 0.025 + 0.13 * clamp (U[68], 0.0, 1.0);   // probabilidade de uma célula ter estrela
+    float chroma = clamp (U[69], 0.0, 1.0) * (1.0 + air);
+    float speed = clamp (U[70], 0.0, 1.0);
+    float travel = U[71];
+    int perf = int (U[55] + 0.5);
+    float px = 1.2 / max (U[3], 1.0);
+
+    // velocidade instantânea (a mesma fórmula do renderer que integra U[71])
+    float vel = (0.4 + 2.2 * speed * speed) * (1.0 + 1.2 * U[6] + 2.5 * U[28] * U[20]);
+    float streak = 0.004 + vel * 0.022;
+
+    // ponto de fuga: deriva devagar e segue a Inclinação; Rotação faz rolar
+    float2 sp = float2 (p.x, -p.y);
+    float2 vp = float2 (0.10 * sin (t * 0.061), 0.07 * cos (t * 0.047) + U[48] * 0.25);
+    float2 q = rot2 (t * 0.02 + U[17] * 0.6 + U[25] * 0.02) * (sp - vp);
+    float r = max (length (q), 1.0e-4);
+    float ang = atan2 (q.y, q.x) / 6.2831853 + 0.5;
+    float lr = log (r);
+
+    float3 col = float3 (0.0);
+    // --- gás e nebulosas a escorrer para fora -----------------------------------
+    {
+        float3 nebA = palette (C, U, 0.25 + 0.3 * melody, pal, hue);
+        float3 nebB = palette (C, U, 0.75, pal, hue);
+        float2 dir = q / r;
+        float flowL = lr - travel * 0.35;
+        float n1 = fbm (dir * 1.6 + float2 (flowL * 0.9, -flowL * 0.4));
+        float n2 = fbm (dir * 3.1 - float2 (flowL * 1.7, flowL * 0.6) + 7.3);
+        float gas = smoothstep (0.45, 0.95, n1) * smoothstep (0.0, 0.5, r);
+        float wisp = smoothstep (0.55, 0.9, n2) * 0.6;
+        col += nebA * gas * (0.10 + 0.25 * air + 0.15 * melody);
+        col += nebB * wisp * gas * (0.08 + 0.2 * melody);
+        // brilho do núcleo galáctico no ponto de fuga
+        col += mix (nebB, float3 (1.0), float3 (0.5)) * exp (-r * 9.0) * (0.12 + 0.5 * U[28] * U[20] + 0.15 * U[6]);
+    }
+
+    // --- camadas de estrelas --------------------------------------------------
+    int layers = perf == 0 ? 4 : (perf == 1 ? 6 : 8);
+    for (int i = 0; i < 8; ++i)
+    {
+        if (i >= layers)
+            break;
+        float3 s = astraLayer (ang, lr, r, px, i, travel, streak, chroma, density, perc, hats, percSeed, t, U, C, pal, hue);
+        col += s * (1.0 - 0.07 * float (i));
+    }
+
+    // --- estrelas grandes que passam perto (desfocadas, bokeh) ------------------
+    {
+        const float na = 11.0;
+        float nr = 1.6;
+        float a = ang * na;
+        float ia = floor (a);
+        float l = (lr - travel * 1.15) * nr;
+        float il = floor (l);
+        for (int j = 0; j < 9; ++j)
+        {
+            float ka = float (j % 3 - 1);
+            float cl = il + float (j / 3 - 1);
+            float ian = ia + ka;
+            float2 cid = float2 (fmod (ian + na, na) + 500.0, cl);
+            float h = hash21 (cid);
+            if (h > 0.10 + 0.6 * density)
+                continue;
+            float sa = 0.25 + 0.5 * hash21 (cid + 3.1);
+            float sl = cl + 0.2 + 0.6 * hash21 (cid + 8.7);
+            // posição real da estrela no ecrã (para um disco redondo)
+            float sr = exp (sl / nr);
+            float sAng = ((ian + sa) / na - 0.5) * 6.2831853;
+            float2 spos = float2 (cos (sAng), sin (sAng)) * sr;
+            float2 dv = q - spos;
+            float size = 0.018 + 0.05 * sr;                 // quanto mais perto, maior e mais desfocada
+            float3 tint = mix (float3 (1.0, 0.95, 0.9), palette (C, U, fract (h * 7.7), pal, hue), float3 (0.4));
+            float fade = smoothstep (0.02, 0.15, sr) * (1.0 - smoothstep (1.1, 1.6, sr));
+            float3 bok = float3 (0.0);
+            for (int c = 0; c < 3; ++c)
+            {
+                float sc = 1.0 + (float (c) - 1.0) * (0.04 + 0.1 * chroma);
+                float d = length (dv) / (size * sc);
+                float disc = smoothstep (1.0, 0.9, d) * (0.35 + 0.65 * smoothstep (0.55, 0.98, d));  // aro mais claro
+                float core = exp (-d * d * 30.0) * 2.5;
+                bok[c] = disc * 0.55 + core;
+            }
+            // clarão em cruz
+            float2 rdv = rot2 (0.4) * dv;
+            float flare = exp (-abs (rdv.x) * 220.0) * exp (-abs (rdv.y) * 9.0 / (size * 20.0)) +
+                          exp (-abs (rdv.y) * 220.0) * exp (-abs (rdv.x) * 9.0 / (size * 20.0));
+            col += (bok + float3 (flare * 0.35)) * tint * fade * (0.6 + 0.8 * perc);
+        }
+    }
+
+    // --- salto ao hiperespaço: anel de luz no acento --------------------------
+    float acc = U[28] * U[20];
+    col += palette (C, U, 0.6, pal, hue) * exp (-sq ((r - (1.0 - acc) * 0.9) / 0.05)) * acc * 0.35;
+
+    col += kitDust (sp, t * 2.0, travel * 0.4, U, S, C, pal, hue) * 0.25;
+    return max (hueRotate (col, U[21] * 6.2831853), float3 (0.0));
+}
+
 float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
                    constant float* U, constant float* S, constant float* W, constant float* P,
                    constant float4* R, constant float4* C, int pal, float hue,
@@ -1589,6 +1867,7 @@ float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
     if (scene == 0) return sceneNagasaki (p, U, S, pal, hue, C);
     if (scene == 1) return sceneGaia (p, U, S, pal, hue, C);
     if (scene == 2) return sceneDraco (p, U, S, pal, hue, C);
+    if (scene == 4) return sceneAstra (p, U, S, pal, hue, C);
     return sceneImage3D (uv, p, aspect, U, S, img, smp, pal, hue, C);
 }
 
@@ -1619,7 +1898,7 @@ fragment float4 mv_feedback (VSOut in [[stage_in]],
     // --- transformação do frame anterior -----------------------------------
     // Nas cenas Imagem e Réptil o movimento do feedback é muito mais suave,
     // para a imagem/cabeça não "escorrer" (U[49] = quanto dessas cenas está visível)
-    float calm = 1.0 - 0.9 * clamp (U[49], 0.0, 1.0);
+    float calm = 1.0 - clamp (U[49], 0.0, 1.0);   // 0.0.15: cenas 3D sem zoom no feedback (acabou o "tremer")
     float zoom = U[16] * calm;
     float beat = U[11] * U[20];
     float acc = U[28] * U[20] * calm;
@@ -1904,7 +2183,7 @@ fragment float4 mv_post (VSOut in [[stage_in]],
     float vigAmount = (lens == 1) ? mix (0.65, 0.45, amount) : 0.65;
     float vig = 1.0 - smoothstep (0.35, 1.1, length (in.uv - 0.5) * 1.4);
     c *= mix (vigAmount, 1.0, vig);
-    c += float3 (beat * U[20] * 0.05 * (1.0 - U[30])); // sem flash no Modo seguro
+    c += float3 (beat * U[20] * 0.02 * (1.0 - U[30])); // 0.0.15: flash muito mais discreto (sem flash no Modo seguro)
 
     // Grão de película (mais visível nos meios-tons; muda a cada frame)
     float grain = U[33];

@@ -74,6 +74,12 @@ enum ParamId : Steinberg::uint32
 	kParamImgMix,      // Mistura: 0 = imagem original · 100% = só efeito
 	kParamImgMirror,   // Espelho: Nenhum · Horizontal · Vertical · Quádruplo
 
+	// --- novos na 0.0.15 ---
+	kParamDracoForm,     // Draco: forma (Auto · Serpente · Espiral · Trança · Anel)
+	kParamAstraDensity,  // Astra: densidade de estrelas
+	kParamAstraChroma,   // Astra: dispersão cromática
+	kParamAstraSpeed,    // Astra: velocidade do voo
+
 	kNumParams
 };
 
@@ -107,11 +113,13 @@ struct ParamSpec
 // 0.0.11: Mercúrio, Giroscópio e Medusa no fim → 17 cenas
 // 0.0.12: saíram a Réptil e a Medusa → 15 cenas
 // 0.0.13: tudo novo, só 3D → Nagasaki, Gaia, Draco e Imagem
-constexpr int kNumScenes = 4;
+// 0.0.15: + Astra (no fim, para não mudar os números das outras)
+constexpr int kNumScenes = 5;
 constexpr int kSceneNagasaki = 0;
 constexpr int kSceneGaia = 1;
 constexpr int kSceneDraco = 2;
 constexpr int kSceneImage = 3;     // índice da cena "Imagem"
+constexpr int kSceneAstra = 4;
 // Todas as cenas são 3D com um "objeto": o feedback fica curto para não escorrer
 inline bool sceneIsObject (int)
 {
@@ -125,7 +133,8 @@ enum class SceneList
 	V009,   // 0.0.9 (13)
 	V010,   // 0.0.10 (14: + Réptil)
 	V011,   // 0.0.11 (17: + Mercúrio, Giroscópio, Medusa)
-	V012    // 0.0.12 (15: sem Réptil nem Medusa)
+	V012,   // 0.0.12 (15: sem Réptil nem Medusa)
+	V013    // 0.0.13–0.0.14 (4: Nagasaki, Gaia, Draco, Imagem)
 };
 int sceneListCount (SceneList list);
 // Número de uma cena numa lista antiga → número na lista atual
@@ -154,6 +163,7 @@ constexpr int kNumMirrors = 4;
 constexpr int kNumImageModesV007 = 5;
 constexpr int kNumLineStyles = 5;
 constexpr int kNumPerformance = 3;   // Eco · Equilibrado · Máximo
+constexpr int kNumDracoForms = 5;    // Auto · Serpente · Espiral · Trança · Anel
 enum PerformanceMode { kPerfEco = 0, kPerfBalanced, kPerfMax };
 enum MidiMode { kMidiOff = 0, kMidiScenes, kMidiMemories, kMidiPulses };
 constexpr int kNumSymmetries = 8;
@@ -172,8 +182,12 @@ extern const char* const kImageModeNames[kNumImageModes];
 extern const char* const kLineStyleNames[kNumLineStyles];
 extern const char* const kPerformanceNames[kNumPerformance];
 extern const char* const kMirrorNames[kNumMirrors];
+extern const char* const kDracoFormNames[kNumDracoForms];
 // Parâmetros que só fazem sentido na cena Imagem (o painel mostra-os numa secção à parte)
 bool paramIsImageOnly (ParamId id);
+// 0.0.15: controlos que só fazem sentido numa cena (aparecem numa secção própria
+// do painel quando essa cena está ativa). Devolve a cena ou -1 se for geral.
+int paramSceneOwner (ParamId id);
 
 // Duração de cada opção de Transição: tempos (semínimas) e compassos.
 // Duração total = beats + bars * comprimento do compasso.

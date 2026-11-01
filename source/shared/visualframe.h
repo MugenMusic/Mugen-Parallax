@@ -37,6 +37,14 @@ struct VisualFrame
 	// energia (tipicamente o "drop"). Usado para mudanças de estrutura.
 	uint32_t accentCount = 0;
 
+	// 0.0.15: mais elementos da música além do kick
+	uint32_t percCount = 0;    // golpes de caixa / palmas / toms / percussão (1–5 kHz)
+	float percStrength = 0.f;  // força do último (0..1)
+	uint32_t hatCount = 0;     // hi-hats, shakers, pratos (> 6 kHz)
+	float hatStrength = 0.f;
+	float melody = 0.f;        // 0..1 — energia tonal sustentada (voz, synths, acordes: 250 Hz – 4 kHz)
+	float air = 0.f;           // 0..1 — "ar"/efeitos: movimento rápido nos agudos (risers, ruído, FX)
+
 	// Transporte da DAW (tempo e posição na música)
 	bool hostTransportValid = false; // a DAW enviou tempo e posição
 	bool hostPlaying = false;

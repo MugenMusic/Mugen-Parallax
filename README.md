@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.14** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.15** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -19,18 +19,47 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 | Volume (RMS) e pico | tamanho e espessura |
 | Brilho do som (centro espetral) | deriva de cor |
 | Transientes + beats do kick | pulsos, flashes, glitch, ondulações |
+| **Percussão** (caixa, palmas, toms) — 0.0.15 | lanternas, vértebras, relâmpagos, estrelas que explodem |
+| **Hi-hats / shakers** — 0.0.15 | cintilar, pétalas, auroras, anéis holográficos, faíscas na imagem |
+| **Melodia** (voz, synths, pads) — 0.0.15 | cordão do Draco, ouro dos torii, cidades da Gaia, cor das nebulosas, fluxo da imagem |
+| **Efeitos / "ar"** (ruído, risers, reverbs) — 0.0.15 | névoa, grelha do Draco, dispersão cromática, deriva de cor |
 | Acentos fortes (o "drop", ou um beat depois de uma pausa) | mudam a estrutura de cada cena |
 | Tempo e compasso da DAW | pulsos na grelha, rotação presa ao compasso, cena automática |
 | BPM estimado | mostrado no canto |
 | Largura estéreo | rotação extra |
 
-## Cenas (0.0.13: tudo novo, tudo em 3D)
+### Cada elemento do som faz uma coisa diferente (0.0.15)
 
-Quatro cenas desenhadas na GPU em 3D a sério (raymarching): luz, reflexos, sombras suaves, nevoeiro, profundidade. Carrega em **Tab** (ou clica no nome da cena, em baixo à esquerda) para a **galeria**. Em todas: **Rotação** gira a câmara, **Inclinação** sobe/desce a câmara, **Zoom** aproxima, **Matiz** roda as cores, a **Paleta** pinta as luzes e os acentos de cada cena.
+Até à 0.0.14 quase tudo reagia só ao kick. Agora o plugin separa a música em **5 elementos** e cada cena dá a cada um o seu papel:
+
+| | Kick | Percussão | Hi-hats | Melodia | Efeitos ("ar") |
+|---|---|---|---|---|---|
+| **Nagasaki** | ondas na água | algumas lanternas dão um clarão | rajadas de pétalas | os torii ficam dourados | a névoa sobe |
+| **Gaia** | relâmpagos | mais relâmpagos, noutros sítios | auroras | acendem-se as luzes de vida | auroras mais fortes |
+| **Draco** | pulso de luz pela espinha | vértebras soltas acendem | os anéis holográficos piscam | o cordão de energia aquece | a grelha acende |
+| **Astra** | acelera o voo | estrelas explodem | as estrelas cintilam | cor das nebulosas | mais dispersão cromática |
+| **Imagem** | pequeno brilho | "soco" de contraste | faíscas nas zonas claras | a imagem flui mais | a cor deriva devagar |
+
+### Movimento mais estável (0.0.15)
+
+O pequeno zoom-in/zoom-out que fazia tremer as cenas foi eliminado: o feedback já não faz zoom nas cenas 3D, os graves/médios/agudos são suavizados (sobem em ~60 ms e descem em ~300 ms), os pulsos sobem em ~25 ms em vez de saltar, o flash do beat é muito mais discreto e o raio da Esfera e a profundidade da imagem já não saltam no beat.
+
+## Cenas (0.0.13: tudo novo, tudo em 3D · 0.0.15: + Astra)
+
+Cinco cenas desenhadas na GPU em 3D a sério (raymarching): luz, reflexos, sombras suaves, nevoeiro, profundidade. Carrega em **Tab** (ou clica no nome da cena, em baixo à esquerda) para a **galeria**. Em todas: **Rotação** gira a câmara, **Inclinação** sobe/desce a câmara, **Zoom** aproxima, **Matiz** roda as cores, a **Paleta** pinta as luzes e os acentos de cada cena.
 
 - **1 · Nagasaki** — um lago ao anoitecer. A câmara desliza sobre a água por uma fila infinita de **torii** lacados de vermelho (topo preto, como os verdadeiros). **Lanternas de papel** flutuam no lago (tōrō nagashi) e acendem cada uma com a sua banda do espetro; cada **beat atira uma pedra** à água e abre ondas; o lago é um **espelho** que reflete os torii, as lanternas e o céu. Ao fundo: **lua** grande, **Fuji** com neve, um **pagode** no monte, bruma em camadas. **Pétalas de sakura** caem em 3 profundidades (mais com os agudos, uma rajada em cada acento). Os graves empurram a câmara para a frente; os acentos acendem os torii à frente.
 - **2 · Gaia** — a **Mãe Terra** vista do espaço: continentes com florestas, desertos, cordilheiras com sombra, gelo nos polos, oceanos com o **brilho do sol**, **nuvens** que rodam mais depressa e fazem sombra, atmosfera azul com o **poente** na linha dia/noite. A Terra **respira** com a música: o verde das florestas cresce com os graves e médios; no lado da noite acendem-se **luzes de vida bioluminescentes** ao ritmo do espetro; **auroras** dançam nos polos com os agudos; **relâmpagos** nas nuvens nos beats. Uma **lua** orbita; estrelas e via láctea atrás.
-- **3 · Draco** — um **dragão sintético**: uma coluna vertebral biomecânica, infinita, a serpentear por um vazio de néon. Cada vértebra é um anel hexagonal de metal escuro com espinho dorsal e costelas, unidas por um **cordão de energia**. As arestas acendem com o espetro (cada vértebra ouve uma banda), um **pulso de luz corre pela espinha** em cada beat, **anéis holográficos** rodam à volta dela. Por baixo uma **grelha holográfica** infinita; no céu a **constelação do Dragão** ligada por linhas. A câmara voa ao lado da criatura; os graves aceleram o voo.
+- **3 · Draco** — um **dragão sintético**: uma coluna vertebral biomecânica feita de anéis hexagonais de metal escuro com espinho dorsal e costelas, unidos por um **cordão de energia**, num vazio de néon com uma **grelha holográfica** em baixo e a **constelação do Dragão** no céu. **0.0.15: 4 formas** e uma **metamorfose** de 2,5 s entre elas (o corpo encolhe até ficar só o cordão, muda de forma e volta a crescer):
+  - **Serpente** — serpenteia em S e a câmara voa ao lado.
+  - **Espiral** — enrola-se à volta da câmara: voas por dentro da espiral.
+  - **Trança** — três espinhas entrançadas a rodar umas à volta das outras.
+  - **Anel** — o dragão morde a cauda (ouroboros) e a câmara orbita-o por cima.
+
+  Controlo **Forma** (secção DRACO do painel): **Auto** (por defeito — muda de forma em cada drop e, sem drops, a cada ~28 s) ou uma forma fixa.
+- **5 · Astra** (nova na 0.0.15) — **voo através de um campo de estrelas** denso. As estrelas nascem minúsculas no ponto de fuga e vêm na tua direção, cada vez maiores e mais rápidas, e esticam-se em **riscos radiais com dispersão cromática** (o vermelho à frente, o azul atrás, como numa lente real). De vez em quando passa ao lado uma **estrela grande e desfocada** (bokeh) com aro cromático e clarão em cruz; atrás, **nebulosas** finas a escorrer e o brilho do núcleo galáctico. Nos drops há um **salto ao hiperespaço** (riscos longos e um anel de luz). **Rotação** faz rolar a nave, **Inclinação** move o ponto de fuga.
+
+  **Secção ASTRA do painel**: **Densidade** (quantas estrelas) · **Dispersão** (separação RGB dos riscos) · **Velocidade** (velocidade de cruzeiro; os graves e os drops aceleram).
 - **4 · Imagem** — cola (**⌘V**) ou arrasta qualquer imagem — um screenshot, uma capa, uma foto — e ela ganha vida com a música. 9 efeitos (controlo **Imagem**):
   - **Líquidos** (a imagem derrete, flui e volta a formar-se ao ritmo — com uma "respiração" lenta, os graves derretem mais, os beats dão um empurrão):
     - **Mármore** — a imagem vira tinta marmoreada que se enrola sobre si mesma.
@@ -40,7 +69,7 @@ Quatro cenas desenhadas na GPU em 3D a sério (raymarching): luz, reflexos, somb
     - **Cromado** — mármore em metal líquido: relevo, reflexos de estúdio e brilho.
   - **3D**: **Relevo 3D** (baixo-relevo com luz rasante e sombras), **Janela** (fotografia viva com parallax), **Túnel** (a imagem forra um túnel infinito), **Esfera** (um planeta com a tua imagem). As cores também derretem com a Fluidez.
 
-  **Secção IMAGEM do painel** (aparece só nesta cena, com os botões **Colar ⌘V**, **Limpar imagem** e **🎲 Imagem**):
+  **Secção IMAGEM do painel** (aparece só nesta cena — na 0.0.15 o Draco e a Astra também têm a sua secção, com os botões **Colar ⌘V**, **Limpar imagem** e **🎲 Imagem**):
 
   | Controlo | O que faz |
   |---|---|
@@ -71,11 +100,11 @@ Quatro cenas desenhadas na GPU em 3D a sério (raymarching): luz, reflexos, somb
 
 ### Galeria de cenas (Tab)
 
-- **Tab** (ou clique no nome da cena no canto inferior esquerdo dos visuais) abre a galeria: um cartão escuro por cima do plugin com as 13 cenas em quadrados, **cada uma a mexer ao vivo com o teu som e o teu look** (paleta, simetria, feedback, lente…).
+- **Tab** (ou clique no nome da cena no canto inferior esquerdo dos visuais) abre a galeria: um cartão escuro por cima do plugin com as 5 cenas em quadrados, **cada uma a mexer ao vivo com o teu som e o teu look** (paleta, simetria, feedback, lente…).
 - A cena atual tem a moldura **dourada**. **Clica** numa cena para mudar para ela (com a Transição escolhida) — a galeria fecha-se.
 - **🎲 Cena aleatória** escolhe outra cena qualquer (nunca a mesma; a Imagem só se houver imagem). **Fechar**, **Tab**, **Esc** ou um clique fora do cartão fecham a galeria.
 - Enquanto a galeria está aberta os visuais principais baixam para 30 fps para poupar a GPU. As pré-visualizações correm a 15 fps e em resolução reduzida.
-- **Faixa da cena** (canto inferior esquerdo, sempre visível): **‹ 3 · Órbita ›** — as setas mudam para a cena anterior/seguinte, o nome abre a galeria.
+- **Faixa da cena** (canto inferior esquerdo, sempre visível): **‹ 5 · Astra ›** — as setas mudam para a cena anterior/seguinte, o nome abre a galeria.
 
 **Teclas** (clica primeiro nos visuais para eles receberem as teclas; na DAW algumas teclas podem estar reservadas):
 
@@ -119,7 +148,7 @@ O plugin tem uma entrada MIDI. O controlo **Notas MIDI** escolhe o que as notas 
 | Modo | O que fazem as notas (em qualquer oitava) |
 |---|---|
 | Off | nada |
-| Cenas | Dó=Nagasaki · Dó#=Gaia · Ré=Draco · Ré#=Imagem · **Lá#=cena anterior** · **Si=cena seguinte** |
+| Cenas | Dó=Nagasaki · Dó#=Gaia · Ré=Draco · Ré#=Imagem · Mi=Astra · **Lá#=cena anterior** · **Si=cena seguinte** |
 | Memórias | Dó, Dó#, Ré, Ré#, Mi, Fá, Fá#, Sol = memórias A…H (memórias vazias são ignoradas) |
 | Só pulsos | as notas só dão pulsos |
 
@@ -127,13 +156,13 @@ Em todos os modos (menos Off) cada nota dá também um **pulso** com a força da
 
 **Ableton:** cria uma pista MIDI; em "MIDI To" escolhe a pista onde está o Mugen Visualizer e, por baixo, "Mugen Visualizer". **Bitwig:** numa pista de instrumento/nota, envia as notas para a pista do plugin (Note Receiver) ou põe o plugin depois de um clip de notas.
 
-Em cada **acento forte** (o "drop"): em Nagasaki acendem-se os torii à frente e cai uma rajada de pétalas; em Gaia as nuvens agitam-se; em Draco o pulso de luz atravessa a espinha.
+Em cada **acento forte** (o "drop"): em Nagasaki acendem-se os torii à frente e cai uma rajada de pétalas; em Gaia as nuvens agitam-se; em Draco o pulso de luz atravessa a espinha e (em Auto) muda de forma; em Astra há um salto ao hiperespaço.
 
 ## Controlos
 
 | Controlo | O que faz |
 |---|---|
-| Cena | Nagasaki, Gaia, Draco, Imagem |
+| Cena | Nagasaki, Gaia, Draco, Imagem, Astra |
 | Paleta | cor das luzes e acentos: Espectro, Mono, Neon, Térmico, Personalizada |
 | Simetria | caleidoscópio com 2–12 espelhos |
 | Sensibilidade | ganho da análise (−24 a +24 dB), não mexe no som |
@@ -182,9 +211,9 @@ Todos os controlos são automatizáveis na DAW. **Duplo-clique** ou **Alt + cliq
   - Letras brancas = memória com look; cinzentas = vazia; botão aceso = memória atual.
 - **Transição** (controlo no painel): Corte, 1 tempo, 2 tempos, 1, 2, 4 ou 8 compassos. Segue o tempo da DAW (ou o BPM estimado, ou 120). Durante a transição as **cenas e paletas fundem-se** e as lentes trocam suavemente; o canto mostra "Transição → …  %".
 - **Automação**: na DAW aparece o parâmetro **Memória** (Manual, A…H). Desenha-o no arranjo para mudar de look nas secções da música. "Manual" não muda nada.
-- **Biblioteca** (menu): 11 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
+- **Biblioteca** (menu): 15 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
   `~/Library/Application Support/Mugen/Mugen Visualizer/Presets/` (formato `.mvpreset`, texto simples — podes copiá-los para outro Mac). "Abrir pasta dos presets" abre-a no Finder.
-- Presets Mugen: Nagasaki ao Anoitecer, Nagasaki Néon, Gaia Viva, Gaia Aurora, Draco Síntese, Draco Rubro, **Mármore Vivo**, **Rorschach**, **Metal Líquido**, Imagem em Relevo, Imagem Planeta.
+- Presets Mugen: Nagasaki ao Anoitecer, Nagasaki Néon, Gaia Viva, Gaia Aurora, Draco Síntese, Draco Rubro, **Draco Espiral**, **Draco Ouroboros**, **Astra Hiperespaço**, **Astra Poeira de Estrelas**, Mármore Vivo, Rorschach, Metal Líquido, Imagem em Relevo, Imagem Planeta.
 - Presets, memórias e projetos de versões antigas continuam a abrir: as cenas antigas passam para a nova mais parecida (água, vidro e geometria sagrada → Nagasaki; natureza → Gaia; túneis, metal e máquinas → Draco; Imagem → Imagem com Relevo 3D).
 
 > Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena, Modo seguro, Notas MIDI e Aleatório (gatilho).
@@ -254,6 +283,7 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.15** — cena nova **Astra** (voo por um campo de estrelas 3D com riscos de dispersão cromática, estrelas desfocadas, nebulosas e saltos ao hiperespaço; controlos Densidade, Dispersão e Velocidade); **Draco refeito** com 4 formas (Serpente, Espiral, Trança, Anel) e metamorfose entre elas, sozinho nos drops ou fixo no controlo Forma; o som é separado em **kick, percussão, hi-hats, melodia e efeitos** e cada cena (e a imagem) reage a cada um de forma diferente; **acabou o tremer** (sem zoom de feedback nas cenas 3D, graves/médios/agudos suavizados, pulsos com subida suave, flash mais discreto); secções DRACO e ASTRA no painel; 4 presets novos (Draco Espiral, Draco Ouroboros, Astra Hiperespaço, Astra Poeira de Estrelas). Projetos da 0.0.14 abrem iguais.
 - **0.0.14** — **imagem líquida**: 5 efeitos novos (Mármore, Arrasto, Derreter, Redemoinho, Cromado) + os 3D (Relevo 3D, Janela, Túnel, Esfera); 7 controlos próprios (Velocidade, Escala, Detalhe, Fluidez, Contraste, Mistura, Espelho) numa secção **IMAGEM** do painel que só aparece nesta cena, com Colar/Limpar/🎲; 3 presets novos. Projetos da 0.0.13 abrem com o mesmo efeito (Blocos → Relevo 3D, Tecido → Mármore).
 - **0.0.13** — **tudo novo**: saíram todas as cenas antigas; entram três cenas 3D originais — **Nagasaki**, **Gaia** e **Draco** — e a **Imagem** com 6 efeitos 3D reais (Relevo 3D, Janela, Blocos, Tecido, Túnel, Esfera); 8 presets Mugen novos. Projetos antigos abrem na cena nova mais parecida.
 - **0.0.12** — **otimização**: a análise do som saiu da thread de áudio (o Ableton só passa o som; o plugin analisa do lado gráfico e só quando há visuais abertos), pausa quando a janela não se vê, modo repouso sem som, galeria só anima o que está à vista, painel escondido não gasta nada; controlo **Desempenho** (Eco · Equilibrado · Máximo). Saíram as cenas **Réptil** e **Medusa** (ficam 15; projetos e presets antigos abrem na Templo e na Nébula).

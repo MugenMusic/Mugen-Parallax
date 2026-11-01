@@ -54,11 +54,11 @@ bool randomModeTouches (RandomMode mode, ParamId id)
 			return id == kParamScene || id == kParamPalette || id == kParamHue || id == kParamImageTint;
 		case RandomMode::Motion:
 			return id == kParamFeedback || id == kParamZoom || id == kParamRotation || id == kParamWarp ||
-			       id == kParamSmoothing || id == kParamBeatReact;
+			       id == kParamSmoothing || id == kParamBeatReact || id == kParamDracoForm || id == kParamAstraSpeed;
 		case RandomMode::Effects:
 			return id == kParamGlitch || id == kParamLens || id == kParamLensAmount || id == kParamGrain ||
 			       id == kParamSymmetry || id == kParamImageMode || id == kParamLineStyle || id == kParamTilt ||
-			       id == kParamBloom;
+			       id == kParamBloom || id == kParamAstraDensity || id == kParamAstraChroma;
 		case RandomMode::Image:
 			return id == kParamScene || id == kParamImageMode || id == kParamImageTint || id == kParamZoom ||
 			       id == kParamRotation || id == kParamWarp || id == kParamHue || id == kParamPalette ||
@@ -150,6 +150,12 @@ void Randomizer::randomizeParam (Look& out, ParamId id, bool hasImage)
 		case kParamLineStyle:   v = indexToNorm (1 + pick (kNumLineStyles - 1), kNumLineStyles); break;
 		case kParamTilt:        v = uni (0, 1) < 0.3 ? uni (0.0, 0.1) : uni (0.15, 0.7); break;
 		case kParamBloom:       v = uni (0.25, 0.8); break;
+		case kParamDracoForm:   // metade das vezes "Auto" (muda de forma sozinho nos drops)
+			v = indexToNorm (uni (0, 1) < 0.5 ? 0 : 1 + pick (kNumDracoForms - 1), kNumDracoForms);
+			break;
+		case kParamAstraDensity: v = uni (0.3, 0.85); break;
+		case kParamAstraChroma:  v = uni (0.15, 0.85); break;
+		case kParamAstraSpeed:   v = uni (0, 1) < 0.2 ? uni (0.7, 0.95) : uni (0.2, 0.65); break;
 		default: break;
 	}
 	out.values[id] = std::clamp (v, 0.0, 1.0);

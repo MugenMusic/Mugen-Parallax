@@ -51,7 +51,9 @@ bool parseHexColor (const std::string& v, uint32_t& out)
 
 //------------------------------------------------------------------------------
 // Presets de fábrica. Os valores das listas são o número da opção:
-//   scene:     0 Nagasaki 1 Gaia 2 Draco 3 Imagem
+//   scene:     0 Nagasaki 1 Gaia 2 Draco 3 Imagem 4 Astra
+//   dracoform: 0 Auto 1 Serpente 2 Espiral 3 Trança 4 Anel
+//   astradensity astrachroma astraspeed (0..1)
 //   imagemode: 0 Mármore 1 Arrasto 2 Derreter 3 Redemoinho 4 Cromado
 //              5 Relevo 3D 6 Janela 7 Túnel 8 Esfera
 //   imgspeed imgscale imgdetail imgflow imgcontrast imgmix (0..1) · imgmirror 0..3
@@ -92,6 +94,22 @@ const FactoryEntry kFactory[] = {
 	  "scene=2\npalette=3\nsymmetry=0\nsmoothing=0.45\nfeedback=0.30\nzoom=0.58\nrotation=0.56\n"
 	  "warp=0.00\nglitch=0.03\nbeat=0.80\nhue=0.00\nbrightness=0.60\nlens=1\nlensamount=0.30\ngrain=0.10\n"
 	  "tilt=0.35\nbloom=0.65\n" },
+	{ "Draco Espiral",
+	  "scene=2\ndracoform=2\npalette=2\nsymmetry=0\nsmoothing=0.45\nfeedback=0.25\nzoom=0.50\nrotation=0.50\n"
+	  "warp=0.00\nglitch=0.04\nbeat=0.80\nhue=0.55\nbrightness=0.62\nlens=0\nlensamount=0.30\ngrain=0.05\n"
+	  "tilt=0.25\nbloom=0.75\n" },
+	{ "Draco Ouroboros",
+	  "scene=2\ndracoform=4\npalette=4\nsymmetry=0\nsmoothing=0.45\nfeedback=0.25\nzoom=0.50\nrotation=0.55\n"
+	  "warp=0.00\nglitch=0.02\nbeat=0.75\nhue=0.00\nbrightness=0.60\nlens=3\nlensamount=0.20\ngrain=0.06\n"
+	  "tilt=0.30\nbloom=0.70\ncolor1=#050208\ncolor2=#2A0F3D\ncolor3=#FFB000\ncolor4=#FFF3D6\n" },
+	{ "Astra Hiperespaço",
+	  "scene=4\nastradensity=0.60\nastrachroma=0.70\nastraspeed=0.75\npalette=4\nsymmetry=0\nsmoothing=0.45\n"
+	  "feedback=0.20\nzoom=0.50\nrotation=0.50\nwarp=0.00\nglitch=0.00\nbeat=0.85\nhue=0.00\nbrightness=0.60\n"
+	  "lens=0\nlensamount=0.30\ngrain=0.04\ntilt=0.25\nbloom=0.75\ncolor1=#010208\ncolor2=#1B2A6B\ncolor3=#7FD8FF\ncolor4=#FFFFFF\n" },
+	{ "Astra Poeira de Estrelas",
+	  "scene=4\nastradensity=0.80\nastrachroma=0.35\nastraspeed=0.30\npalette=4\nsymmetry=0\nsmoothing=0.55\n"
+	  "feedback=0.20\nzoom=0.50\nrotation=0.55\nwarp=0.00\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.58\n"
+	  "lens=3\nlensamount=0.20\ngrain=0.08\ntilt=0.25\nbloom=0.60\ncolor1=#08030C\ncolor2=#4A1450\ncolor3=#FF7A59\ncolor4=#FFE9C7\n" },
 	{ "Mármore Vivo",
 	  "scene=3\nimagemode=0\nimagetint=0.0\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.20\nzoom=0.50\n"
 	  "rotation=0.50\nwarp=0.30\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.60\nlens=0\nlensamount=0.30\n"

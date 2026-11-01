@@ -12,11 +12,12 @@
 namespace Mugen {
 
 const char* const kSceneNames[kNumScenes] = {
-	"Nagasaki", "Gaia", "Draco", "Imagem"
+	"Nagasaki", "Gaia", "Draco", "Imagem", "Astra"
 };
 
 const char* const kPerformanceNames[kNumPerformance] = { "Eco", "Equilibrado", "Máximo" };
 const char* const kMirrorNames[kNumMirrors] = { "Nenhum", "Horizontal", "Vertical", "Quádruplo" };
+const char* const kDracoFormNames[kNumDracoForms] = { "Auto", "Serpente", "Espiral", "Trança", "Anel" };
 
 // 0.0.13 → 0.0.14: Relevo 3D, Janela, Blocos→Relevo, Tecido→Mármore, Túnel, Esfera
 int convertImageModeV013 (int oldIndex)
@@ -41,6 +42,23 @@ bool paramIsImageOnly (ParamId id)
 			return true;
 		default:
 			return false;
+	}
+}
+
+int paramSceneOwner (ParamId id)
+{
+	if (paramIsImageOnly (id))
+		return kSceneImage;
+	switch (id)
+	{
+		case kParamDracoForm:
+			return kSceneDraco;
+		case kParamAstraDensity:
+		case kParamAstraChroma:
+		case kParamAstraSpeed:
+			return kSceneAstra;
+		default:
+			return -1;
 	}
 }
 
@@ -70,7 +88,8 @@ SceneList sceneListForState (int stateVersion)
 	if (stateVersion < 10) return SceneList::V009;
 	if (stateVersion < 11) return SceneList::V010;
 	if (stateVersion < 12) return SceneList::V011;
-	return SceneList::V012;
+	if (stateVersion < 13) return SceneList::V012;
+	return SceneList::V013;
 }
 
 int sceneListCount (SceneList list)
@@ -82,6 +101,7 @@ int sceneListCount (SceneList list)
 		case SceneList::V010: return 14;
 		case SceneList::V011: return 17;
 		case SceneList::V012: return 15;
+		case SceneList::V013: return 4;
 	}
 	return kNumScenes;
 }
@@ -102,6 +122,7 @@ static int sceneToV012 (int oldIndex, SceneList list)
 			return kMap[oldIndex];
 		}
 		case SceneList::V012: return oldIndex;
+		case SceneList::V013: return oldIndex;   // (não passa por aqui: ver convertScene)
 	}
 	return 0;
 }
@@ -110,6 +131,9 @@ int convertScene (int oldIndex, SceneList list)
 {
 	const int n = sceneListCount (list);
 	oldIndex = std::clamp (oldIndex, 0, n - 1);
+	// 0.0.13–0.0.14: as 4 cenas mantêm o número (a Astra entrou no fim)
+	if (list == SceneList::V013)
+		return oldIndex;
 	// 0.0.12: 0 Túnel 1 Nébula 2 Órbita 3 Maré 4 Vitral 5 Pólen 6 Sólidos 7 Yantra
 	//         8 Áurea 9 Imagem 10 Metatron 11 Toro 12 Templo 13 Mercúrio 14 Giroscópio
 	static const int kToNew[15] = {
@@ -243,6 +267,10 @@ static const ParamSpec kSpecs[kNumParams] = {
 	{ kParamImgContrast, "Imagem: contraste",   "Contraste",   ParamKind::Percent, 0.50, 0, nullptr,          0.0,   1.0,  true },
 	{ kParamImgMix,      "Imagem: mistura",     "Mistura",     ParamKind::Percent, 1.00, 0, nullptr,          0.0,   1.0,  true },
 	{ kParamImgMirror,   "Imagem: espelho",     "Espelho",     ParamKind::List,    0.0,  kNumMirrors, kMirrorNames, 0.0, 0.0, true },
+	{ kParamDracoForm,   "Draco: forma",        "Forma",       ParamKind::List,    0.0,  kNumDracoForms, kDracoFormNames, 0.0, 0.0, true },
+	{ kParamAstraDensity, "Astra: densidade",   "Densidade",   ParamKind::Percent, 0.55, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamAstraChroma, "Astra: dispersão cromática", "Dispersão", ParamKind::Percent, 0.45, 0, nullptr,     0.0,   1.0,  true },
+	{ kParamAstraSpeed,  "Astra: velocidade",   "Velocidade",  ParamKind::Percent, 0.45, 0, nullptr,          0.0,   1.0,  true },
 };
 
 //------------------------------------------------------------------------------
@@ -309,6 +337,10 @@ const char* paramKey (ParamId id)
 		case kParamImgContrast: return "imgcontrast";
 		case kParamImgMix: return "imgmix";
 		case kParamImgMirror: return "imgmirror";
+		case kParamDracoForm: return "dracoform";
+		case kParamAstraDensity: return "astradensity";
+		case kParamAstraChroma: return "astrachroma";
+		case kParamAstraSpeed: return "astraspeed";
 		case kNumParams: break;
 	}
 	return "";

@@ -38,8 +38,9 @@ constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
 //  12 = 0.0.12 (15 cenas: saíram Réptil e Medusa; Abertura → Desempenho)
 //  13 = 0.0.13 (4 cenas novas: Nagasaki, Gaia, Draco, Imagem 3D)
 //  14 = 0.0.14 (imagem líquida: 9 efeitos + 7 controlos próprios)
+//  15 = 0.0.15 (+ Astra no fim da lista; Draco com formas; 4 controlos novos)
 // Projetos antigos são convertidos ao abrir.
-constexpr int32 kStateVersion = 14;
+constexpr int32 kStateVersion = 15;
 constexpr int32 kImageMagic = 0x4D474931; // 'MGI1'
 constexpr int32 kColorsMagic = 0x4D474331;   // 'MGC1'
 constexpr int32 kMemoriesMagic = 0x4D474D31; // 'MGM1'
@@ -410,7 +411,7 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 			// passar para a lista atual de 13 (as cenas que saíram vão para a
 			// mais parecida)
 			// (cada versão tinha a sua lista; as cenas que saíram passam para a mais parecida)
-			if (version < 13 && id == kParamScene)
+			if (version < 15 && id == kParamScene)
 			{
 				const SceneList list = sceneListForState (version);
 				value = indexToNorm (convertScene (normToIndex (value, legacySceneCount (version)), list), kNumScenes);
@@ -926,7 +927,7 @@ void MugenVisualizer::uiPollAutomation ()
 
 //==============================================================================
 //  NOTAS MIDI
-//    Cenas:     Dó=Nagasaki  Dó#=Gaia  Ré=Draco  Ré#=Imagem
+//    Cenas:     Dó=Nagasaki  Dó#=Gaia  Ré=Draco  Ré#=Imagem  Mi=Astra
 //               Lá#=cena anterior  Si=cena seguinte   (em qualquer oitava)
 //    Memórias:  Dó..Sol (8 notas: Dó Dó# Ré Ré# Mi Fá Fá# Sol) = A..H
 //    Em todos os modos (menos Off) cada nota dá um pulso com a sua velocity.

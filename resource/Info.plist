@@ -19,9 +19,9 @@
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.0.14</string>
+	<string>0.0.15</string>
 	<key>CFBundleVersion</key>
-	<string>0.0.14</string>
+	<string>0.0.15</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Made by Mugen</string>
 	<key>NSHighResolutionCapable</key>

@@ -75,6 +75,8 @@ void AudioAnalyzer::prepare (double newSampleRate)
 		bandTiltDb[b] = kTiltDbPerOct * std::log2 (fCenter / 1000.f);
 		bandGroup[b] = (fCenter < 250.f) ? 0 : (fCenter < 2000.f ? 1 : 2);
 		bandIsKick[b] = (fCenter >= 35.f && fCenter < 180.f);
+		bandRole[b] = (fCenter >= 900.f && fCenter < 5000.f) ? 1 : (fCenter >= 6500.f ? 2 : 0);
+		bandIsTonal[b] = (fCenter >= 250.f && fCenter < 4000.f);
 	}
 
 	reset ();
@@ -109,6 +111,9 @@ void AudioAnalyzer::reset ()
 	longRms = 0.f;
 	signalSeconds = 0.f;
 	secondsSinceAccent = 10.0;
+	percOnset.reset ();
+	hatOnset.reset ();
+	melody = air = melodyLong = 0.f;
 	// beatCount, accentCount e frameIndex continuam a contar (a interface usa-os para detetar mudanças)
 }
 
@@ -202,6 +207,8 @@ void AudioAnalyzer::analyze () noexcept
 	float fluxSum = 0.f, fluxWeight = 0.f;
 	float lowFluxSum = 0.f;
 	int lowFluxCount = 0;
+	float percFlux = 0.f, hatFlux = 0.f, tonalSum = 0.f;
+	int percN = 0, hatN = 0, tonalN = 0;
 	const int maxBin = kFFTSize / 2;
 
 	for (int b = 0; b < kNumBands; ++b)
@@ -237,6 +244,21 @@ void AudioAnalyzer::analyze () noexcept
 		{
 			lowFluxSum += rise;
 			++lowFluxCount;
+		}
+		if (bandRole[b] == 1)
+		{
+			percFlux += rise;
+			++percN;
+		}
+		else if (bandRole[b] == 2)
+		{
+			hatFlux += rise;
+			++hatN;
+		}
+		if (bandIsTonal[b])
+		{
+			tonalSum += raw;
+			++tonalN;
 		}
 		prevRaw[b] = raw;
 
@@ -291,6 +313,23 @@ void AudioAnalyzer::analyze () noexcept
 	// os beats seguem o kick/baixo (não os hi-hats): só bandas graves
 	detectBeat (lowFluxCount > 0 ? lowFluxSum / lowFluxCount : fluxNow, dt);
 
+	// 7b) os outros elementos: percussão, hi-hats, melodia e "ar"
+	const bool loud = rms > 0.10f;
+	const float pfRaw = percN > 0 ? percFlux / percN : 0.f;
+	const float hfRaw = hatN > 0 ? hatFlux / hatN : 0.f;
+	// separar pela forma do som: a caixa tem mais 1–5 kHz, o hi-hat mais > 6 kHz
+	const float pf = std::max (0.f, pfRaw - 0.8f * hfRaw);
+	const float hf = std::max (0.f, hfRaw - 0.5f * pfRaw);
+	percOnset.feed (pf, dt, 1.6f, 0.010f, 0.13f, loud);
+	hatOnset.feed (hf, dt, 1.4f, 0.008f, 0.05f, loud);
+	// melodia: energia tonal acima do seu nível médio lento (sobe quando entra a voz / o synth)
+	const float tonal = tonalN > 0 ? tonalSum / tonalN : 0.f;
+	melodyLong += (tonal - melodyLong) * smoothingCoef (6.0f, dt);
+	const float melTarget = clamp01 (tonal * 1.3f * 0.6f + std::max (0.f, tonal - melodyLong) * 2.5f);
+	melody = follow (melody, melTarget, smoothingCoef (0.08f, dt), smoothingCoef (0.5f, dt));
+	// ar / efeitos: movimento contínuo nos agudos (risers, ruído, reverbs que abrem)
+	air = follow (air, clamp01 (hf * 6.0f + std::max (0.f, high - 0.35f)), smoothingCoef (0.05f, dt), smoothingCoef (0.35f, dt));
+
 	// 8) forma de onda estabilizada
 	buildWaveform (linear);
 
@@ -311,6 +350,12 @@ void AudioAnalyzer::analyze () noexcept
 	f.beatStrength = beatStrength;
 	f.bpmEstimate = bpm;
 	f.accentCount = accentCount;
+	f.percCount = percOnset.count;
+	f.percStrength = percOnset.strength;
+	f.hatCount = hatOnset.count;
+	f.hatStrength = hatOnset.strength;
+	f.melody = melody;
+	f.air = air;
 	f.hostTransportValid = transport.valid;
 	f.hostPlaying = transport.playing;
 	f.hostTempo = transport.tempo;
@@ -394,6 +439,34 @@ void AudioAnalyzer::detectBeat (float fluxNow, float hopSeconds) noexcept
 	fluxHistory[fluxHistoryPos] = fluxNow;
 	fluxHistoryPos = (fluxHistoryPos + 1) % kHistory;
 	fluxHistoryCount = std::min (fluxHistoryCount + 1, kHistory);
+}
+
+//------------------------------------------------------------------------------
+void AudioAnalyzer::Onset::feed (float x, float dt, float k, float floorV, float minGap, bool loud) noexcept
+{
+	since += dt;
+	float mean = 0.f, var = 0.f;
+	if (filled > 0)
+	{
+		for (int i = 0; i < filled; ++i)
+			mean += hist[i];
+		mean /= filled;
+		for (int i = 0; i < filled; ++i)
+			var += (hist[i] - mean) * (hist[i] - mean);
+		var /= filled;
+	}
+	const float sd = std::sqrt (var);
+	const bool nowAbove = filled >= kHistory / 2 && x > mean + k * sd + floorV;
+	if (nowAbove && !above && loud && since >= minGap)
+	{
+		since = 0.0;
+		++count;
+		strength = clamp01 (0.35f + (x - mean) / (4.f * sd + 0.04f));
+	}
+	above = nowAbove;
+	hist[pos] = x;
+	pos = (pos + 1) % kHistory;
+	filled = std::min (filled + 1, kHistory);
 }
 
 //------------------------------------------------------------------------------

@@ -61,6 +61,24 @@ private:
 	void buildWaveform (const float* linear) noexcept;
 	void detectBeat (float flux, float hopSeconds) noexcept;
 
+	// Detetor de golpes genérico (percussão, hi-hats): média + desvio do
+	// histórico recente, só a subida, com um intervalo mínimo entre golpes
+	struct Onset
+	{
+		float hist[kHistory] {};
+		int pos = 0;
+		int filled = 0;
+		bool above = false;
+		double since = 10.0;
+		uint32_t count = 0;
+		float strength = 0.f;
+		void reset () { pos = filled = 0; above = false; since = 10.0; strength = 0.f; for (float& h : hist) h = 0.f; }
+		void feed (float x, float dt, float k, float floorV, float minGap, bool loud) noexcept;
+	};
+	Onset percOnset;
+	Onset hatOnset;
+	float melody = 0.f, air = 0.f, melodyLong = 0.f;
+
 	FFT<kFFTSize> fft;
 	TripleBuffer<VisualFrame> output;
 
@@ -78,6 +96,8 @@ private:
 	float bandTiltDb[kNumBands];
 	int bandGroup[kNumBands]; // 0 = graves, 1 = médios, 2 = agudos
 	bool bandIsKick[kNumBands]; // bandas usadas na deteção de beats (35–180 Hz)
+	uint8_t bandRole[kNumBands]; // 0 nada · 1 percussão (0,9–5 kHz) · 2 hi-hats (> 6 kHz)
+	bool bandIsTonal[kNumBands]; // 250 Hz – 4 kHz (melodia)
 
 	// Buffer circular de entrada (mono) e área de trabalho
 	float ring[kFFTSize];

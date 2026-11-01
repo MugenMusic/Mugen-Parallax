@@ -117,7 +117,7 @@ void Randomizer::randomizeParam (Look& out, ParamId id, bool hasImage)
 			v = indexToNorm (uni (0, 1) < 0.5 ? 0 : 1 + pick (kNumSymmetries - 1), kNumSymmetries);
 			break;
 		case kParamSmoothing:   v = uni (0.2, 0.8); break;
-		case kParamFeedback:    v = 0.35 + 0.6 * std::sqrt (uni (0, 1)); break; // mais vezes alto
+		case kParamFeedback:    v = uni (0, 1) < 0.6 ? uni (0.0, 0.3) : uni (0.3, 0.75); break; // Rasto: quase sempre curto
 		case kParamZoom:        v = uni (0.35, 0.8); break;
 		case kParamRotation:    v = uni (0.38, 0.66); break;
 		case kParamWarp:        v = uni (0.0, 0.7); break;

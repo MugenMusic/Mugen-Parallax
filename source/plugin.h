@@ -143,6 +143,7 @@ public:
 	// ---- Estado da janela do editor (só a UI usa; dura enquanto o plugin existir)
 	bool uiPanelVisible = false;  // painel de controlos à vista?
 	bool uiPanelDocked = false;   // a janela cresceu para o painel caber por baixo?
+	int uiPanelTab = 0;           // 0.0.16: separador do painel aberto (ver ParamGroup)
 	int uiViewWidth = 720;        // último tamanho da janela do editor
 	int uiViewHeight = 720;
 

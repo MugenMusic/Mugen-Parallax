@@ -36,6 +36,7 @@
 //          mistura, espelho, tempo do fluxo
 //   64 Draco forma A 65 Draco forma B 66 metamorfose (0..1) 67 semente da percussão
 //   68 Astra densidade 69 Astra dispersão 70 Astra velocidade 71 Astra distância voada
+//   72 ângulo de rolar (0.0.16; integrado pelo renderer) 73..75 reservados
 //  buffers: 1 64 bandas · 2 forma de onda · 3 picos · 4 ondulações · 5 cores
 //           da paleta Personalizada · 6 pincel · 7 (livre)
 // =============================================================================
@@ -1220,31 +1221,35 @@ float imgLuma (float3 c)
     return dot (c, float3 (0.2126, 0.7152, 0.0722));
 }
 
+float2 liqMirror (float2 uv, int mirror, float T);
+
 // Cor da imagem num ponto do plano (x em [-A/2, A/2], y em [-0.5, 0.5]; A = proporção)
-float3 imgPlane (texture2d<float> img, sampler smp, float2 xy, float A)
+// 0.0.16: com o Espelho também nos efeitos 3D
+float3 imgPlane (texture2d<float> img, sampler smp, float2 xy, float A, int mir = 0, float T = 0.0)
 {
-    return img.sample (smp, float2 (xy.x / A + 0.5, 0.5 - xy.y)).rgb;
+    return img.sample (smp, liqMirror (float2 (xy.x / A + 0.5, 0.5 - xy.y), mir, T)).rgb;
 }
 
 // Altura do relevo (0..1) — média de 5 amostras para não ficar "granulado"
 float imgHeight (texture2d<float> img, sampler smp, float2 xy, float A, int mode, float t,
                  constant float* U, constant float* S)
 {
+    int mir = int (U[62] + 0.5);
     if (mode == 2)
     {
         // blocos: grelha de células; cada coluna = luminância + banda do espetro
         const float N = 42.0;
         float2 cell = (floor (xy * N) + 0.5) / N;
-        float l = imgLuma (imgPlane (img, smp, cell, A));
+        float l = imgLuma (imgPlane (img, smp, cell, A, mir, U[63]));
         float band = specAt (S, fract (hash21 (floor (xy * N)) * 0.7 + (cell.x / A + 0.5) * 0.3));
         return l * 0.6 + band * 0.55 * U[20] + 0.02;
     }
     float o = 0.004;
-    float l = imgLuma (imgPlane (img, smp, xy, A)) * 0.4;
-    l += imgLuma (imgPlane (img, smp, xy + float2 (o, 0.0), A)) * 0.15;
-    l += imgLuma (imgPlane (img, smp, xy - float2 (o, 0.0), A)) * 0.15;
-    l += imgLuma (imgPlane (img, smp, xy + float2 (0.0, o), A)) * 0.15;
-    l += imgLuma (imgPlane (img, smp, xy - float2 (0.0, o), A)) * 0.15;
+    float l = imgLuma (imgPlane (img, smp, xy, A, mir, U[63])) * 0.4;
+    l += imgLuma (imgPlane (img, smp, xy + float2 (o, 0.0), A, mir, U[63])) * 0.15;
+    l += imgLuma (imgPlane (img, smp, xy - float2 (o, 0.0), A, mir, U[63])) * 0.15;
+    l += imgLuma (imgPlane (img, smp, xy + float2 (0.0, o), A, mir, U[63])) * 0.15;
+    l += imgLuma (imgPlane (img, smp, xy - float2 (0.0, o), A, mir, U[63])) * 0.15;
     if (mode == 3)
     {
         // tecido: ondas que atravessam o pano (graves) + um pouco de relevo
@@ -1266,9 +1271,12 @@ float3 imgCompensate (float3 c, constant float* U)
     float3 x = (-b - sqrt (max (b * b - 4.0 * a * cc, float3 (0.0)))) / (2.0 * a);
     float3 lin = x / (1.72 * 0.62);
     float frameScale = max (clamp (U[1], 0.0, 0.1) * 60.0, 0.01);
-    float keep = pow (max (0.985 * clamp (U[15], 0.0, 1.0) * (1.0 - 0.75 * clamp (U[49], 0.0, 1.0)), 0.0001), frameScale);
-    float inject = 0.25 + 0.75 * (1.0 - keep);
-    return lin * (1.0 - keep) / inject;
+    // (as mesmas contas do Rasto em mv_feedback)
+    float fb = clamp (U[15], 0.0, 1.0);
+    float calmAmt = clamp (U[49], 0.0, 1.0);
+    float keep = pow (max (mix (0.985 * fb, 0.9 * pow (fb, 1.6), calmAmt), 0.0001), frameScale);
+    float inject = mix (0.25 + 0.75 * (1.0 - keep), 1.0 - keep, calmAmt);
+    return lin * (1.0 - keep) / max (inject, 0.0001);
 }
 
 
@@ -1324,7 +1332,7 @@ float2 liqMirror (float2 uv, int mirror, float T)
 float liqFlow (constant float* U, float T)
 {
     float breathe = 0.55 + 0.45 * sin (T * 0.21);
-    return U[59] * (0.35 + 0.65 * breathe) * (0.7 + 0.6 * U[6] + 0.5 * U[52]) + 0.06 * U[53];   // 0.0.15: sem saltos no beat; a melodia e os efeitos fazem fluir
+    return U[59] * (0.35 + 0.65 * breathe) * (0.7 + 0.6 * U[6] + 0.5 * U[52]) + 0.06 * U[53] + 0.45 * U[18] * U[18];   // 0.0.16: a Distorção também derrete   // 0.0.15: sem saltos no beat; a melodia e os efeitos fazem fluir
 }
 
 // Deformação de mármore (dois níveis de "domain warping"); devolve as novas
@@ -1345,6 +1353,7 @@ float2 liqMarble (float2 uv, float T, float flow, constant float* U, thread floa
 float3 liqSampleUV (texture2d<float> img, sampler smp, float2 iuv, float T, constant float* U)
 {
     float sw;
+    iuv = liqMirror (iuv, int (U[62] + 0.5), T);   // 0.0.16: Espelho também no 3D
     float2 w = liqMarble (iuv, T, liqFlow (U, T), U, sw);
     return img.sample (smp, w).rgb;
 }
@@ -1366,6 +1375,14 @@ float3 liquidImage (int mode, float2 uv, float aspect, constant float* U, consta
     float A = max (U[40], 0.1);
     int mirror = int (U[62] + 0.5);
     float flow = liqFlow (U, T);
+    // 0.0.16: Zoom aproxima, Rotação roda e Inclinação dá perspetiva à imagem
+    {
+        float2 q = (uv - 0.5) * float2 (aspect, 1.0);
+        q /= 1.0 + (U[48] - 0.275) * 1.1 * q.y;                // perspetiva (como inclinar uma folha)
+        q = rot2 (U[17] * 0.9) * q;
+        q *= exp (-(U[16] - 0.24) * 0.7);
+        uv = q / float2 (aspect, 1.0) + 0.5;
+    }
     float2 suv = liqMirror (uv, mirror, T);
     float2 iuv = liqCover (suv, aspect, A);
     float3 orig = img.sample (smp, liqCover (uv, aspect, A)).rgb;
@@ -1663,6 +1680,17 @@ float3 sceneImage3D (float2 uv, float2 p, float aspect, constant float* U, const
         }
     }
 
+    // 0.0.16: Contraste e Mistura também nos efeitos 3D (50% = neutro)
+    if (sel > 4)
+    {
+        float g = 0.55 + 0.9 * U[60];
+        c = (c - 0.25) * g + 0.25;
+        float l3 = imgLuma (c);
+        c = max (mix (float3 (l3), c, float3 (0.7 + 0.6 * U[60])), float3 (0.0));
+        float3 flat = img.sample (smp, liqCover (uv, aspect, A)).rgb;
+        c = mix (flat, c, float3 (clamp (U[61], 0.0, 1.0)));
+    }
+
     // Matiz e Tingir
     c = max (hueRotate (c, U[21] * 6.2831853), float3 (0.0));
     float lum = imgLuma (c);
@@ -1731,7 +1759,7 @@ float3 astraLayer (float ang, float lr, float r, float px, int layer, float trav
         bright *= 1.0 + 5.0 * burst;
         float rr = rad * (0.5 + 0.8 * h2 + 1.6 * step (0.93, h3)) * (1.0 + 0.8 * burst);   // algumas estrelas maiores
         // a cor da estrela: entre branco-azulado e a paleta
-        float3 tint = mix (float3 (0.85, 0.92, 1.0), palette (C, U, fract (h3 * 3.1), pal, hue), float3 (0.35 * fract (h * 13.7)));
+        float3 tint = mix (float3 (0.85, 0.92, 1.0), palette (C, U, fract (h3 * 3.1), pal, hue), float3 (0.15 + 0.55 * fract (h * 13.7)));   // 0.0.16: mais cor (a Matiz e a Paleta notam-se)
         // três canais: o vermelho mais para fora, o azul mais para dentro
         for (int c = 0; c < 3; ++c)
         {
@@ -1774,8 +1802,13 @@ float3 sceneAstra (float2 p, constant float* U, constant float* S, int pal, floa
 
     // ponto de fuga: deriva devagar e segue a Inclinação; Rotação faz rolar
     float2 sp = float2 (p.x, -p.y);
-    float2 vp = float2 (0.10 * sin (t * 0.061), 0.07 * cos (t * 0.047) + U[48] * 0.25);
-    float2 q = rot2 (t * 0.02 + U[17] * 0.6 + U[25] * 0.02) * (sp - vp);
+    float2 vp = float2 (0.10 * sin (t * 0.061), 0.07 * cos (t * 0.047) + (U[48] - 0.275) * 0.55);
+    // 0.0.16: Rotação = a nave rola (velocidade), Zoom = abertura da lente, Distorção = o espaço enrola
+    float2 q = rot2 (U[72] + t * 0.02 + U[17] * 0.3) * (sp - vp) * exp (-(U[16] - 0.24) * 0.8);
+    {
+        float rr0 = length (q);
+        q = rot2 (U[18] * U[18] * 1.6 / (rr0 + 0.25) * (1.0 + 0.5 * U[6])) * q;
+    }
     float r = max (length (q), 1.0e-4);
     float ang = atan2 (q.y, q.x) / 6.2831853 + 0.5;
     float lr = log (r);
@@ -1864,6 +1897,18 @@ float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
                    constant float4* R, constant float4* C, int pal, float hue,
                    texture2d<float> img, sampler smp, constant float4* V)
 {
+    // 0.0.16: Distorção — o espaço ondula como ar quente/água (os graves aumentam)
+    if (scene != 3)
+    {
+        float wk = U[18] * U[18];
+        if (wk > 0.0005)
+        {
+            float tw = U[0] * 0.35;
+            float2 n = float2 (vnoise (p * 2.2 + tw), vnoise (p * 2.2 + float2 (5.2, 1.3) - tw)) - 0.5;
+            n += 0.5 * (float2 (vnoise (p * 5.1 - tw * 1.7), vnoise (p * 5.1 + float2 (2.7, 9.1) + tw * 1.3)) - 0.5);
+            p += n * wk * 0.20 * (1.0 + 0.6 * U[6]);
+        }
+    }
     if (scene == 0) return sceneNagasaki (p, U, S, pal, hue, C);
     if (scene == 1) return sceneGaia (p, U, S, pal, hue, C);
     if (scene == 2) return sceneDraco (p, U, S, pal, hue, C);
@@ -1914,8 +1959,11 @@ fragment float4 mv_feedback (VSOut in [[stage_in]],
     float2 prevUV = q / float2 (aspect, 1.0) + 0.5;
     float3 prev = prevTex.sample (smp, prevUV).rgb;
 
-    // nas cenas com um objeto 3D (e na Imagem) o rasto é curto: o objeto fica nítido
-    float keep = pow (max (0.985 * clamp (U[15], 0.0, 1.0) * (1.0 - 0.75 * clamp (U[49], 0.0, 1.0)), 0.0001), frameScale);
+    // 0.0.16: Rasto. Nas cenas 3D (todas) é um eco limpo do movimento, sem zoom
+    // nem deriva: 0% = nítido, 25% = leve, 100% = rastos longos.
+    float fb = clamp (U[15], 0.0, 1.0);
+    float calmAmt = clamp (U[49], 0.0, 1.0);
+    float keep = pow (max (mix (0.985 * fb, 0.9 * pow (fb, 1.6), calmAmt), 0.0001), frameScale);
     prev *= keep;
     prev = max (hueRotate (prev, 0.0025 * frameScale * (0.4 + U[9]) * calm), float3 (0.0));
 
@@ -1932,7 +1980,7 @@ fragment float4 mv_feedback (VSOut in [[stage_in]],
         add = mix (add, addB, float3 (sceneMix));
     }
 
-    float inject = 0.25 + 0.75 * (1.0 - keep);
+    float inject = mix (0.25 + 0.75 * (1.0 - keep), 1.0 - keep, calmAmt);   // nas cenas 3D o brilho não sobe com o rasto
     float3 result = prev + add * inject;
 
     // pincel: os traços desenhados ficam por cima, com força total

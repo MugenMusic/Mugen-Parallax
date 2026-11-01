@@ -189,6 +189,29 @@ bool paramIsImageOnly (ParamId id);
 // do painel quando essa cena está ativa). Devolve a cena ou -1 se for geral.
 int paramSceneOwner (ParamId id);
 
+// 0.0.16: o painel está organizado por separadores. Cada controlo pertence a um
+// grupo e tem uma frase curta a explicar o que faz.
+enum ParamGroup
+{
+	kGroupScene = 0,   // Cena: cena, transição, cena automática, aleatório
+	kGroupSceneOwn,    // controlos próprios da cena atual (Imagem, Draco, Astra)
+	kGroupColor,       // Cor e luz
+	kGroupCamera,      // Câmara
+	kGroupSound,       // Som
+	kGroupEffects,     // Efeitos (pós-produção)
+	kGroupSystem,      // Sistema
+	kNumGroups
+};
+extern const char* const kGroupNames[kNumGroups];
+int paramGroup (ParamId id);
+// frase curta (≤ ~60 carateres) que explica o controlo
+const char* paramHelp (ParamId id);
+// linha de informação do separador (descrição do grupo); para o separador
+// Cena e o da cena, depende da cena atual
+const char* groupInfo (int group, int scene);
+// a cena e como reage a cada elemento do som
+const char* sceneInfo (int scene);
+
 // Duração de cada opção de Transição: tempos (semínimas) e compassos.
 // Duração total = beats + bars * comprimento do compasso.
 struct TransitionLength

@@ -45,6 +45,130 @@ bool paramIsImageOnly (ParamId id)
 	}
 }
 
+//------------------------------------------------------------------------------
+// 0.0.16: grupos e ajudas do painel
+const char* const kGroupNames[kNumGroups] = {
+	"Cena", "Extra", "Cor e luz", "Câmara", "Som", "Efeitos", "Sistema"
+};
+
+int paramGroup (ParamId id)
+{
+	if (paramSceneOwner (id) >= 0)
+		return kGroupSceneOwn;
+	switch (id)
+	{
+		case kParamScene:
+		case kParamTransition:
+		case kParamAutoScene:
+		case kParamRandomTrigger:
+		case kParamMemory:
+			return kGroupScene;
+		case kParamPalette:
+		case kParamHue:
+		case kParamBrightness:
+		case kParamBloom:
+			return kGroupColor;
+		case kParamZoom:
+		case kParamRotation:
+		case kParamTilt:
+		case kParamWarp:
+		case kParamFeedback:
+			return kGroupCamera;
+		case kParamSensitivity:
+		case kParamSmoothing:
+		case kParamBeatReact:
+		case kParamTempoSync:
+		case kParamMidiMode:
+			return kGroupSound;
+		case kParamSymmetry:
+		case kParamGlitch:
+		case kParamLens:
+		case kParamLensAmount:
+		case kParamGrain:
+			return kGroupEffects;
+		default:
+			return kGroupSystem;
+	}
+}
+
+const char* paramHelp (ParamId id)
+{
+	switch (id)
+	{
+		case kParamScene: return "O mundo visual (também com Tab ou ← →)";
+		case kParamTransition: return "Quanto demora a passar de um look para outro";
+		case kParamAutoScene: return "Muda de cena sozinho (com a DAW a tocar)";
+		case kParamRandomTrigger: return "Na automação: Off → On cria um look novo";
+		case kParamPalette: return "As cores das luzes e dos acentos";
+		case kParamHue: return "Roda todas as cores à volta do círculo";
+		case kParamBrightness: return "Exposição geral da imagem";
+		case kParamBloom: return "Brilho difuso à volta das luzes fortes";
+		case kParamZoom: return "Aproxima ou afasta a câmara";
+		case kParamRotation: return "Roda a câmara (na Astra: a nave rola)";
+		case kParamTilt: return "Sobe ou desce o olhar da câmara";
+		case kParamWarp: return "O espaço ondula como ar quente; graves aumentam";
+		case kParamFeedback: return "Eco do movimento: 0 = nítido · 100% = rastos longos";
+		case kParamSensitivity: return "Ganho da análise (o som não é alterado)";
+		case kParamSmoothing: return "Reação nervosa (0) ↔ lenta e fluida (100%)";
+		case kParamBeatReact: return "Força dos pulsos do kick e dos drops";
+		case kParamTempoSync: return "Pulsos presos à grelha do tempo da DAW";
+		case kParamMidiMode: return "O que fazem as notas MIDI que chegam ao plugin";
+		case kParamSymmetry: return "Caleidoscópio: espelha a imagem N vezes";
+		case kParamGlitch: return "Cortes e separação RGB nos beats";
+		case kParamLens: return "Lente fotográfica por cima de tudo";
+		case kParamLensAmount: return "Força da lente escolhida";
+		case kParamGrain: return "Grão de película";
+		case kParamSafeMode: return "Menos flashes (fotossensibilidade)";
+		case kParamPerformance: return "Eco poupa a GPU · Máximo = mais nitidez";
+		case kParamImageMode: return "5 efeitos líquidos e 4 em 3D";
+		case kParamImageTint: return "Pinta a imagem com a Paleta";
+		case kParamImgSpeed: return "Rapidez do fluxo (os graves aceleram)";
+		case kParamImgScale: return "Tamanho das formas: manchas ↔ remoinhos";
+		case kParamImgDetail: return "Liso ↔ muito detalhado";
+		case kParamImgFlow: return "Quanto a imagem derrete (0 = parada)";
+		case kParamImgContrast: return "Contraste e cor (50% = original)";
+		case kParamImgMix: return "0 = imagem original · 100% = só efeito";
+		case kParamImgMirror: return "Espelha a imagem (Quádruplo = Rorschach)";
+		case kParamDracoForm: return "Auto muda nos drops; ou fixa uma forma";
+		case kParamAstraDensity: return "Quantas estrelas";
+		case kParamAstraChroma: return "Separação RGB dos riscos de luz";
+		case kParamAstraSpeed: return "Velocidade de cruzeiro (graves e drops aceleram)";
+		default: return "";
+	}
+}
+
+const char* sceneInfo (int scene)
+{
+	switch (scene)
+	{
+		case kSceneNagasaki: return "Lago japonês ao anoitecer  ·  kick: ondas  ·  percussão: lanternas  ·  hi-hats: pétalas  ·  melodia: torii dourados";
+		case kSceneGaia: return "A Terra vista do espaço  ·  kick e percussão: relâmpagos  ·  hi-hats: auroras  ·  melodia: luzes de vida";
+		case kSceneDraco: return "Dragão biomecânico  ·  kick: pulso na espinha  ·  percussão: vértebras  ·  hi-hats: anéis  ·  melodia: cordão";
+		case kSceneImage: return "A tua imagem viva  ·  percussão: contraste  ·  hi-hats: faíscas  ·  melodia: fluxo  ·  efeitos: cor";
+		case kSceneAstra: return "Voo pelas estrelas  ·  kick: acelera  ·  percussão: estrelas explodem  ·  hi-hats: cintilam  ·  drop: hiperespaço";
+		default: return "";
+	}
+}
+
+const char* groupInfo (int group, int scene)
+{
+	switch (group)
+	{
+		case kGroupScene: return sceneInfo (scene);
+		case kGroupSceneOwn:
+			if (scene == kSceneDraco) return "Controlos só do Draco";
+			if (scene == kSceneAstra) return "Controlos só da Astra";
+			if (scene == kSceneImage) return "Controlos só da Imagem";
+			return "Esta cena não tem controlos próprios";
+		case kGroupColor: return "Cor e luz  ·  as 4 cores da paleta Personalizada estão em cima, em “Cores”";
+		case kGroupCamera: return "Como olhas para a cena  ·  duplo-clique num controlo repõe o valor original";
+		case kGroupSound: return "Como os visuais ouvem a música  ·  o som que passa no plugin nunca é alterado";
+		case kGroupEffects: return "Pós-produção por cima de qualquer cena";
+		case kGroupSystem: return "Segurança e desempenho  ·  ficam no projeto, não nos looks";
+		default: return "";
+	}
+}
+
 int paramSceneOwner (ParamId id)
 {
 	if (paramIsImageOnly (id))
@@ -236,7 +360,7 @@ static const ParamSpec kSpecs[kNumParams] = {
 	{ kParamSymmetry,    "Simetria",            "Simetria",    ParamKind::List,    0.0,  kNumSymmetries, kSymmetryNames, 0.0, 0.0, true },
 	{ kParamSensitivity, "Sensibilidade",       "Sensib.",     ParamKind::Decibel, 0.5,  0, nullptr,        -24.0,  24.0,  true },
 	{ kParamSmoothing,   "Suavidade",           "Suavidade",   ParamKind::Percent, 0.45, 0, nullptr,          0.0,   1.0,  true },
-	{ kParamFeedback,    "Feedback",            "Feedback",    ParamKind::Percent, 0.70, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamFeedback,    "Rasto",               "Rasto",       ParamKind::Percent, 0.25, 0, nullptr,          0.0,   1.0,  true },   // era "Feedback" (0.0.16)
 	{ kParamZoom,        "Zoom",                "Zoom",        ParamKind::Bipolar, 0.62, 0, nullptr,          0.0,   1.0,  true },
 	{ kParamRotation,    "Rotação",             "Rotação",     ParamKind::Bipolar, 0.55, 0, nullptr,          0.0,   1.0,  true },
 	{ kParamWarp,        "Distorção",           "Distorção",   ParamKind::Percent, 0.30, 0, nullptr,          0.0,   1.0,  true },

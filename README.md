@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.15** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.16** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -139,7 +139,7 @@ O botão **🎲** (ao lado de "Abrir Palco") cria um look novo, **nunca repetido
 
 ### Pincel (desenhar)
 
-Em **qualquer cena**, clica e arrasta sobre os visuais (no plugin ou no Palco) para desenhar. Funciona com rato, trackpad e caneta/tablet — a **pressão** da caneta (ou do trackpad Force Touch) muda a espessura, e os graves fazem o traço respirar. Os traços ficam no feedback: com **Feedback** alto duram muito, com baixo desaparecem depressa. A Simetria espelha o que desenhas.
+Em **qualquer cena**, clica e arrasta sobre os visuais (no plugin ou no Palco) para desenhar. Funciona com rato, trackpad e caneta/tablet — a **pressão** da caneta (ou do trackpad Force Touch) muda a espessura, e os graves fazem o traço respirar. Com **Rasto** alto os traços deixam um eco. A Simetria espelha o que desenhas.
 
 ### Notas MIDI
 
@@ -158,32 +158,21 @@ Em todos os modos (menos Off) cada nota dá também um **pulso** com a força da
 
 Em cada **acento forte** (o "drop"): em Nagasaki acendem-se os torii à frente e cai uma rajada de pétalas; em Gaia as nuvens agitam-se; em Draco o pulso de luz atravessa a espinha e (em Auto) muda de forma; em Astra há um salto ao hiperespaço.
 
-## Controlos
+## Controlos (0.0.16: painel por separadores)
 
-| Controlo | O que faz |
+O painel mostra **um separador de cada vez**. Cada controlo tem por baixo uma frase que diz o que faz (e o mesmo ao passar o rato). Ao mexer num controlo, aparece no canto dos visuais o nome, o valor e o que faz. Os controlos que não fazem nada na situação atual ficam **apagados**, com o motivo a laranja (por exemplo "escolhe primeiro uma Lente" ou "cola uma imagem primeiro"). Na 0.0.16 **todos os controlos funcionam em todas as cenas**.
+
+| Separador | Controlos |
 |---|---|
-| Cena | Nagasaki, Gaia, Draco, Imagem, Astra |
-| Paleta | cor das luzes e acentos: Espectro, Mono, Neon, Térmico, Personalizada |
-| Simetria | caleidoscópio com 2–12 espelhos |
-| Sensibilidade | ganho da análise (−24 a +24 dB), não mexe no som |
-| Suavidade | reação rápida/nervosa ↔ lenta/fluida |
-| Feedback | quanto rasto fica do frame anterior |
-| Zoom | aproxima/afasta a câmara |
-| Rotação | gira a câmara à volta da cena |
-| Distorção | na Imagem: profundidade do relevo |
-| Inclinação | sobe/desce a câmara |
-| Bloom | brilho difuso à volta das luzes |
-| Desempenho | Eco · Equilibrado · Máximo |
-| Glitch | separação RGB e cortes nos beats |
-| Beat | força da reação aos beats |
-| Matiz | roda todas as cores |
-| Brilho | exposição geral |
-| Sinc. DAW | pulsos no tempo da DAW (mais forte no 1.º tempo) e rotação presa ao compasso |
-| Auto cena | muda de cena sozinho a cada 4, 8 ou 16 compassos |
-| Modo seguro | no máximo ~3 pulsos por segundo, sem flash nem glitch, subidas suaves |
-| Lente | lente fotográfica (ver abaixo) |
-| Lente int. | intensidade da lente escolhida |
-| Grão | grão de película; soma-se a qualquer lente |
+| **Cena** | Cena · Transição · Cena automática · Aleatório (gatilho). A linha de cima descreve a cena e a que elemento do som reage cada coisa. |
+| **✦ Imagem / Draco / Astra** | os controlos próprios da cena atual (Nagasaki e Gaia não têm: o separador fica "—") |
+| **Cor e luz** | Paleta · Matiz · Brilho · Bloom |
+| **Câmara** | Zoom · Rotação · Inclinação · **Distorção** (o espaço ondula como ar quente; os graves aumentam) · **Rasto** (eco do movimento: 0 = nítido, 100% = rastos longos — era o "Feedback") |
+| **Som** | Sensibilidade (ganho da análise, não mexe no som) · Suavidade · Beat (força dos pulsos) · Sinc. DAW · Notas MIDI |
+| **Efeitos** | Simetria · Glitch · Lente · Lente int. · Grão |
+| **Sistema** | Modo seguro (no máximo ~3 pulsos por segundo, sem flash nem glitch) · Desempenho (Eco · Equilibrado · Máximo) |
+
+Na **Astra** a Rotação faz a nave **rolar** (a velocidade do rolar), o Zoom é a abertura da lente e a Distorção enrola o espaço num remoinho. Na **Imagem** (efeitos líquidos) o Zoom aproxima, a Rotação roda e a Inclinação dá perspetiva à imagem; nos efeitos 3D o Contraste, a Mistura e o Espelho também passaram a funcionar.
 
 ### Lentes fotográficas
 
@@ -283,6 +272,7 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.16** — **revisão dos controlos**: todos passam a fazer efeito em todas as cenas (a Distorção ondula o espaço em todas as cenas; o Feedback passa a **Rasto**, um eco limpo do movimento; o Zoom e a Rotação funcionam na Astra e na imagem líquida; o Contraste, a Mistura e o Espelho funcionam nos efeitos 3D da imagem); **painel por separadores** (Cena · ✦ cena · Cor e luz · Câmara · Som · Efeitos · Sistema) com uma frase de ajuda por controlo, controlos sem efeito apagados com o motivo, e aviso nos visuais ao mexer num controlo.
 - **0.0.15** — cena nova **Astra** (voo por um campo de estrelas 3D com riscos de dispersão cromática, estrelas desfocadas, nebulosas e saltos ao hiperespaço; controlos Densidade, Dispersão e Velocidade); **Draco refeito** com 4 formas (Serpente, Espiral, Trança, Anel) e metamorfose entre elas, sozinho nos drops ou fixo no controlo Forma; o som é separado em **kick, percussão, hi-hats, melodia e efeitos** e cada cena (e a imagem) reage a cada um de forma diferente; **acabou o tremer** (sem zoom de feedback nas cenas 3D, graves/médios/agudos suavizados, pulsos com subida suave, flash mais discreto); secções DRACO e ASTRA no painel; 4 presets novos (Draco Espiral, Draco Ouroboros, Astra Hiperespaço, Astra Poeira de Estrelas). Projetos da 0.0.14 abrem iguais.
 - **0.0.14** — **imagem líquida**: 5 efeitos novos (Mármore, Arrasto, Derreter, Redemoinho, Cromado) + os 3D (Relevo 3D, Janela, Túnel, Esfera); 7 controlos próprios (Velocidade, Escala, Detalhe, Fluidez, Contraste, Mistura, Espelho) numa secção **IMAGEM** do painel que só aparece nesta cena, com Colar/Limpar/🎲; 3 presets novos. Projetos da 0.0.13 abrem com o mesmo efeito (Blocos → Relevo 3D, Tecido → Mármore).
 - **0.0.13** — **tudo novo**: saíram todas as cenas antigas; entram três cenas 3D originais — **Nagasaki**, **Gaia** e **Draco** — e a **Imagem** com 6 efeitos 3D reais (Relevo 3D, Janela, Blocos, Tecido, Túnel, Esfera); 8 presets Mugen novos. Projetos antigos abrem na cena nova mais parecida.

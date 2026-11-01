@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.18** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.19** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -24,7 +24,7 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 | **Melodia** (voz, synths, pads) — 0.0.15 | cordão do Draco, ouro dos torii, cidades da Gaia, cor das nebulosas, fluxo da imagem |
 | **Efeitos / "ar"** (ruído, risers, reverbs) — 0.0.15 | névoa, grelha do Draco, dispersão cromática, deriva de cor |
 | Acentos fortes (o "drop", ou um beat depois de uma pausa) | mudam a estrutura de cada cena |
-| Tempo e compasso da DAW | pulsos na grelha, rotação presa ao compasso, cena automática |
+| Tempo e compasso da DAW | pulsos na grelha, cena automática, transições em tempos/compassos |
 | BPM estimado | mostrado no canto |
 | Largura estéreo | rotação extra |
 
@@ -300,6 +300,7 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.19** — **acabou o "tilt"**: com o Sinc. DAW ligado, a imagem inteira rodava durante 4 compassos e depois voltava a zero de repente, o que fazia saltar a perspetiva em todas as cenas e na imagem. Essa rotação saiu (a Rotação mexe só na câmara de cada cena). As fugas de luz (lente Fuga de luz) deslizam para a posição nova em cada drop em vez de saltar.
 - **0.0.18** — **transições fluidas** (a cena antiga passa por nós e a nova nasce do centro por uma fronteira orgânica, com rasto de movimento; Simetria, efeitos da imagem e a Sequência automática deixaram de saltar); **Modo automático** com **Cena aleatória** e **Cena + look** (a cada N compassos, também com a DAW parada; respeita os cadeados); botões **🎲 Só a cena** e **🎲 Cena + look**; **ponto de partida de cada cena** usado pelo ↺ Repor, pelo duplo-clique e pelo aleatório.
 - **0.0.17** — **aleatório como ferramenta**: 🔒 cadeados em cada controlo (guardados no projeto; o aleatório e o Repor não lhes mexem), 🎲 e ↺ Repor em cada separador, botão ↺ Repor tudo, Desfazer também depois de um Repor; o aleatório só mexe nos controlos que se veem na cena e só conta como "novo" um look diferente à vista.
 - **0.0.16** — **revisão dos controlos**: todos passam a fazer efeito em todas as cenas (a Distorção ondula o espaço em todas as cenas; o Feedback passa a **Rasto**, um eco limpo do movimento; o Zoom e a Rotação funcionam na Astra e na imagem líquida; o Contraste, a Mistura e o Espelho funcionam nos efeitos 3D da imagem); **painel por separadores** (Cena · ✦ cena · Cor e luz · Câmara · Som · Efeitos · Sistema) com uma frase de ajuda por controlo, controlos sem efeito apagados com o motivo, e aviso nos visuais ao mexer num controlo.

@@ -4,23 +4,23 @@
 //
 //  Estrutura:
 //    MacVisualView (C++, IPlugView do VST3)
-//      └── MugenVis018MainView (NSView)
-//            ├── MTKView  ← desenhado pela GPU pelo MugenVis018Renderer
+//      └── MugenVis019MainView (NSView)
+//            ├── MTKView  ← desenhado pela GPU pelo MugenVis019Renderer
 //            ├── etiqueta de informação (cena / BPM / sem sinal)
 //            └── painel de controlos (menus, caixas, sliders, botão Palco)
 //
 //            ├── faixa de cena "‹ 3 · Órbita ›" (canto inferior esquerdo)
-//            └── MugenVis018Gallery (galeria de cenas, abre com Tab)
-//                  └── 5 × MugenVis018SceneTile (pré-visualização ao vivo)
+//            └── MugenVis019Gallery (galeria de cenas, abre com Tab)
+//                  └── 5 × MugenVis019SceneTile (pré-visualização ao vivo)
 //
-//    MugenVis018Stage (janela "Palco")
-//      └── MugenVis018StageView (MTKView) ← o seu próprio renderer
+//    MugenVis019Stage (janela "Palco")
+//      └── MugenVis019StageView (MTKView) ← o seu próprio renderer
 //          Só visuais; F ou duplo-clique = ecrã inteiro; Esc sai.
 //
-//    MugenVis018GPU: shaders e pipelines compilados UMA vez por placa
+//    MugenVis019GPU: shaders e pipelines compilados UMA vez por placa
 //    gráfica e partilhados por todas as vistas (editor, Palco, galeria).
 //
-//  Os nomes das classes Objective-C têm o prefixo "MugenVis018" (muda a cada
+//  Os nomes das classes Objective-C têm o prefixo "MugenVis019" (muda a cada
 //  versão) para nunca colidirem com outra versão ou outro plugin carregado.
 //  Compilado com ARC (-fobjc-arc).
 // =============================================================================
@@ -253,8 +253,8 @@ static NSString* MVIngestImage (MugenVisualizer* plugin, NSImage* image)
 // Todas as vistas usam este formato de cor (ver MVConfigureMetalView)
 static const MTLPixelFormat kMVViewPixelFormat = MTLPixelFormatBGRA8Unorm;
 
-@interface MugenVis018GPU : NSObject
-+ (MugenVis018GPU*)sharedForDevice:(id<MTLDevice>)device;
+@interface MugenVis019GPU : NSObject
++ (MugenVis019GPU*)sharedForDevice:(id<MTLDevice>)device;
 @property (nonatomic, readonly) id<MTLDevice> device;
 @property (nonatomic, readonly) id<MTLCommandQueue> queue;
 @property (nonatomic, readonly) id<MTLRenderPipelineState> feedbackPSO;
@@ -265,21 +265,21 @@ static const MTLPixelFormat kMVViewPixelFormat = MTLPixelFormatBGRA8Unorm;
 @property (nonatomic, readonly) NSString* error;           // nil = tudo bem
 @end
 
-@implementation MugenVis018GPU
+@implementation MugenVis019GPU
 
 // Um objeto por placa gráfica. Só é usado na thread principal (UI).
-+ (MugenVis018GPU*)sharedForDevice:(id<MTLDevice>)device
++ (MugenVis019GPU*)sharedForDevice:(id<MTLDevice>)device
 {
-	static NSMutableDictionary<NSNumber*, MugenVis018GPU*>* cache = nil;
+	static NSMutableDictionary<NSNumber*, MugenVis019GPU*>* cache = nil;
 	if (!device)
 		return nil;
 	if (!cache)
 		cache = [NSMutableDictionary dictionary];
 	NSNumber* key = @(device.registryID);
-	MugenVis018GPU* gpu = cache[key];
+	MugenVis019GPU* gpu = cache[key];
 	if (!gpu)
 	{
-		gpu = [[MugenVis018GPU alloc] initWithDevice:device];
+		gpu = [[MugenVis019GPU alloc] initWithDevice:device];
 		if (gpu)
 			cache[key] = gpu;
 	}
@@ -361,7 +361,7 @@ static const MTLPixelFormat kMVViewPixelFormat = MTLPixelFormatBGRA8Unorm;
 // =============================================================================
 #pragma mark - Renderer (um por vista)
 // =============================================================================
-@interface MugenVis018Renderer : NSObject <MTKViewDelegate>
+@interface MugenVis019Renderer : NSObject <MTKViewDelegate>
 - (instancetype)initWithPlugin:(MugenVisualizer*)plugin view:(MTKView*)view;
 - (void)detach;
 - (NSString*)errorText;
@@ -373,10 +373,10 @@ static const MTLPixelFormat kMVViewPixelFormat = MTLPixelFormatBGRA8Unorm;
 @property (nonatomic) int forcedScene;
 @end
 
-@implementation MugenVis018Renderer
+@implementation MugenVis019Renderer
 {
 	MugenVisualizer* _plugin; // não é dono: o EditorView mantém o plugin vivo
-	MugenVis018GPU* _gpu;     // partilhado
+	MugenVis019GPU* _gpu;     // partilhado
 	id<MTLDevice> _device;
 	id<MTLCommandQueue> _queue;
 	id<MTLRenderPipelineState> _feedbackPSO;
@@ -413,6 +413,7 @@ static const MTLPixelFormat kMVViewPixelFormat = MTLPixelFormatBGRA8Unorm;
 	uint32_t _lastBeatCount;
 	uint32_t _lastAccentCount;
 	float _accentSeed;
+	float _accentSeedSmooth;   // 0.0.19: segue a semente devagar (sem saltos nas fugas de luz)
 	float _accentPulse;
 	// 0.0.15: graves/médios/agudos suavizados (acabou o tremer) e os outros elementos do som
 	float _sLow, _sMid, _sHigh;
@@ -453,6 +454,7 @@ static const MTLPixelFormat kMVViewPixelFormat = MTLPixelFormatBGRA8Unorm;
 	_lastBeatCount = 0;
 	_lastAccentCount = 0;
 	_accentSeed = 0.f;
+	_accentSeedSmooth = 0.f;
 	_accentPulse = 0.f;
 	_sLow = _sMid = _sHigh = 0.f;
 	_percTarget = _percPulse = 0.f;
@@ -509,7 +511,7 @@ static const MTLPixelFormat kMVViewPixelFormat = MTLPixelFormatBGRA8Unorm;
 	}
 
 	// shaders, pipelines e afins: compilados uma vez e partilhados
-	_gpu = [MugenVis018GPU sharedForDevice:_device];
+	_gpu = [MugenVis019GPU sharedForDevice:_device];
 	if (!_gpu || _gpu.error)
 	{
 		_error = _gpu ? _gpu.error : @"Metal não está disponível neste Mac.";
@@ -896,9 +898,11 @@ static const MTLPixelFormat kMVViewPixelFormat = MTLPixelFormatBGRA8Unorm;
 	_scene = (sceneMix > 0.5f) ? sceneB : scene;
 
 	// --- rotação presa ao compasso (uma volta em 4 compassos no máximo) ----
-	float spin = 0.f;
-	if (sync && transport)
-		spin = (float)(bipolar (Mugen::kParamRotation) * 2.0 * M_PI * std::fmod (quarters / (4.0 * barLen), 1.0));
+	// 0.0.19: deixou de haver rotação da imagem inteira presa ao compasso. Ela
+	// crescia durante 4 compassos e voltava a zero de repente — era o "tilt" que
+	// fazia saltar a perspetiva em todas as cenas. A Rotação mexe agora só na
+	// câmara de cada cena (e na Astra faz a nave rolar, sem saltos).
+	const float spin = 0.f;
 
 	const MugenVisualizer::MorphView palView = _plugin->uiMorphView (Mugen::kParamPalette);
 	const int palette = Mugen::normToIndex (palView.from, Mugen::kNumPalettes);
@@ -1006,7 +1010,11 @@ static const MTLPixelFormat kMVViewPixelFormat = MTLPixelFormatBGRA8Unorm;
 	U[kUBeatCount] = (float)(_frame.beatCount % 1000u);
 	U[kUBassPhase] = _bassPhase;
 	U[kUActive] = _active ? 1.0f : 0.0f;
-	U[kUAccentSeed] = _accentSeed;
+	// 0.0.19: suavizada (a semente salta 1 em cada drop; quem a usa para posições desliza)
+	_accentSeedSmooth += (_accentSeed - _accentSeedSmooth) * (1.f - std::exp (-dt * 0.9f));
+	if (std::fabs (_accentSeed - _accentSeedSmooth) > 10.f)
+		_accentSeedSmooth = _accentSeed;   // (quando a semente dá a volta a 997)
+	U[kUAccentSeed] = _accentSeedSmooth;
 	U[kUAccentPulse] = _accentPulse * (safe ? 0.4f : 1.0f);
 	U[kUSpin] = spin;
 	U[kUSafe] = safe ? 1.0f : 0.0f;
@@ -1160,10 +1168,10 @@ static const MTLPixelFormat kMVViewPixelFormat = MTLPixelFormatBGRA8Unorm;
 		[e2 endEncoding];
 		[cb presentDrawable:drawable];
 	}
-	__weak MugenVis018Renderer* weakSelf = self;
+	__weak MugenVis019Renderer* weakSelf = self;
 	[cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
 	  const double ms = (done.GPUEndTime - done.GPUStartTime) * 1000.0;
-	  MugenVis018Renderer* strong = weakSelf;
+	  MugenVis019Renderer* strong = weakSelf;
 	  if (strong && ms > 0.0 && ms < 1000.0)
 		  [strong reportGPUTime:ms];
 	}];
@@ -1193,7 +1201,7 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // =============================================================================
 #pragma mark - Tela: vista Metal onde se pode desenhar (rato, trackpad, caneta)
 // =============================================================================
-@interface MugenVis018CanvasView : MTKView
+@interface MugenVis019CanvasView : MTKView
 - (void)setInkPlugin:(MugenVisualizer*)plugin;
 @property (nonatomic, copy) void (^messageHandler) (NSString* message); // mensagens curtas (opcional)
 // teclas (Tab, setas, D…): devolve YES se a tecla foi usada (opcional)
@@ -1202,7 +1210,7 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 @property (nonatomic) BOOL allowRun;
 @end
 
-@implementation MugenVis018CanvasView
+@implementation MugenVis019CanvasView
 {
 	MugenVisualizer* _inkPlugin; // não é dono
 	__weak NSWindow* _observedWindow;
@@ -1342,10 +1350,10 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // =============================================================================
 #pragma mark - Janela Palco (só visuais, para ecrã inteiro / projetor)
 // =============================================================================
-@interface MugenVis018StageView : MugenVis018CanvasView
+@interface MugenVis019StageView : MugenVis019CanvasView
 @end
 
-@implementation MugenVis018StageView
+@implementation MugenVis019StageView
 
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)event { return YES; }
@@ -1403,7 +1411,7 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 @end
 
 //------------------------------------------------------------------------------
-@interface MugenVis018Stage : NSObject <NSWindowDelegate>
+@interface MugenVis019Stage : NSObject <NSWindowDelegate>
 - (instancetype)initWithPlugin:(MugenVisualizer*)plugin onClose:(void (^)(void))onClose;
 - (void)show;
 - (void)close;
@@ -1411,11 +1419,11 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 - (void)setFPS:(NSInteger)fps;
 @end
 
-@implementation MugenVis018Stage
+@implementation MugenVis019Stage
 {
 	NSWindow* _window;
-	MugenVis018StageView* _view;
-	MugenVis018Renderer* _renderer;
+	MugenVis019StageView* _view;
+	MugenVis019Renderer* _renderer;
 	void (^_onClose) (void);
 	BOOL _closed;
 }
@@ -1442,11 +1450,11 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 	_window.acceptsMouseMovedEvents = YES;
 	_window.delegate = self;
 
-	_view = [[MugenVis018StageView alloc] initWithFrame:frame device:MTLCreateSystemDefaultDevice ()];
+	_view = [[MugenVis019StageView alloc] initWithFrame:frame device:MTLCreateSystemDefaultDevice ()];
 	MVConfigureMetalView (_view, 60);
 	[_view setInkPlugin:plugin];
 	[_view registerForDraggedTypes:@[ NSPasteboardTypeFileURL, NSPasteboardTypeTIFF, NSPasteboardTypePNG ]];
-	_renderer = [[MugenVis018Renderer alloc] initWithPlugin:plugin view:_view];
+	_renderer = [[MugenVis019Renderer alloc] initWithPlugin:plugin view:_view];
 	_view.delegate = _renderer;
 	_view.allowRun = YES;
 	_window.contentView = _view;
@@ -1489,7 +1497,7 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // Fechar a partir do plugin (editor fechado, plugin removido)
 - (void)close
 {
-	MugenVis018Stage* keepAlive = self; // garante que o objeto vive até ao fim deste método
+	MugenVis019Stage* keepAlive = self; // garante que o objeto vive até ao fim deste método
 	_onClose = nil;
 	[keepAlive teardown];
 	[_window orderOut:nil];
@@ -1499,7 +1507,7 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 // O utilizador fechou a janela
 - (void)windowWillClose:(NSNotification*)notification
 {
-	MugenVis018Stage* keepAlive = self;
+	MugenVis019Stage* keepAlive = self;
 	[keepAlive teardown];
 	void (^cb) (void) = _onClose;
 	_onClose = nil;
@@ -1513,16 +1521,16 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 #pragma mark - Galeria de cenas (Tab): grelha com pré-visualizações ao vivo
 // =============================================================================
 // Vista com o eixo Y para baixo (mais simples para grelhas)
-@interface MugenVis018FlippedView : NSView
+@interface MugenVis019FlippedView : NSView
 @end
 
-@implementation MugenVis018FlippedView
+@implementation MugenVis019FlippedView
 - (BOOL)isFlipped { return YES; }
 @end
 
 //------------------------------------------------------------------------------
 // Um quadrado da galeria: pré-visualização ao vivo + "N · Nome"
-@interface MugenVis018SceneTile : NSView
+@interface MugenVis019SceneTile : NSView
 - (instancetype)initWithScene:(int)scene plugin:(MugenVisualizer*)plugin device:(id<MTLDevice>)device;
 - (void)shutdown;
 - (void)setCurrent:(BOOL)current note:(NSString*)note;
@@ -1531,10 +1539,10 @@ static void MVConfigureMetalView (MTKView* v, NSInteger fps)
 @property (nonatomic, copy) void (^onPick) (int scene);
 @end
 
-@implementation MugenVis018SceneTile
+@implementation MugenVis019SceneTile
 {
 	MTKView* _preview;
-	MugenVis018Renderer* _renderer;
+	MugenVis019Renderer* _renderer;
 	NSTextField* _label;
 	NSTextField* _noteLabel;
 	NSTrackingArea* _tracking;
@@ -1564,7 +1572,7 @@ static const CGFloat kTileLabelH = 24.0;
 	_preview.autoResizeDrawable = NO;       // resolução escolhida em -layoutTile
 	_preview.drawableSize = CGSizeMake (16, 9);
 	[self addSubview:_preview];
-	_renderer = [[MugenVis018Renderer alloc] initWithPlugin:plugin view:_preview];
+	_renderer = [[MugenVis019Renderer alloc] initWithPlugin:plugin view:_preview];
 	_renderer.forcedScene = scene;
 	_preview.delegate = _renderer;
 
@@ -1707,7 +1715,7 @@ static const CGFloat kTileLabelH = 24.0;
 
 //------------------------------------------------------------------------------
 // A galeria: escurece o plugin e mostra um cartão com as 13 cenas
-@interface MugenVis018Gallery : NSView
+@interface MugenVis019Gallery : NSView
 - (instancetype)initWithFrame:(NSRect)frame plugin:(MugenVisualizer*)plugin device:(id<MTLDevice>)device;
 - (void)shutdown;
 - (void)setCurrentScene:(int)scene hasImage:(BOOL)hasImage;
@@ -1718,14 +1726,14 @@ static const CGFloat kTileLabelH = 24.0;
 @property (nonatomic, copy) BOOL (^keyHandler) (NSEvent* event);
 @end
 
-@implementation MugenVis018Gallery
+@implementation MugenVis019Gallery
 {
-	MugenVis018FlippedView* _card;
+	MugenVis019FlippedView* _card;
 	NSTextField* _title;
 	NSTextField* _subtitle;
 	NSScrollView* _scroll;
-	MugenVis018FlippedView* _grid;
-	NSMutableArray<MugenVis018SceneTile*>* _tiles;
+	MugenVis019FlippedView* _grid;
+	NSMutableArray<MugenVis019SceneTile*>* _tiles;
 	NSButton* _shuffleButton;
 	NSButton* _closeButton;
 	NSTextField* _footHint;
@@ -1749,7 +1757,7 @@ static const CGFloat kGalGap = 12.0;
 	self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 	self.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
 
-	_card = [[MugenVis018FlippedView alloc] initWithFrame:NSZeroRect];
+	_card = [[MugenVis019FlippedView alloc] initWithFrame:NSZeroRect];
 	_card.wantsLayer = YES;
 	_card.layer.backgroundColor = MVColor (0.065, 0.065, 0.08, 0.95).CGColor;
 	_card.layer.cornerRadius = 14.0;
@@ -1775,17 +1783,17 @@ static const CGFloat kGalGap = 12.0;
 	_scroll.autohidesScrollers = YES;
 	_scroll.scrollerStyle = NSScrollerStyleOverlay;
 	_scroll.borderType = NSNoBorder;
-	_grid = [[MugenVis018FlippedView alloc] initWithFrame:NSZeroRect];
+	_grid = [[MugenVis019FlippedView alloc] initWithFrame:NSZeroRect];
 	_scroll.documentView = _grid;
 	[_card addSubview:_scroll];
 
 	_tiles = [NSMutableArray array];
-	__weak MugenVis018Gallery* weakSelf = self;
+	__weak MugenVis019Gallery* weakSelf = self;
 	for (int k = 0; k < Mugen::kNumScenes; ++k)
 	{
-		MugenVis018SceneTile* tile = [[MugenVis018SceneTile alloc] initWithScene:k plugin:plugin device:device];
+		MugenVis019SceneTile* tile = [[MugenVis019SceneTile alloc] initWithScene:k plugin:plugin device:device];
 		tile.onPick = ^(int scene) {
-		  MugenVis018Gallery* g = weakSelf;
+		  MugenVis019Gallery* g = weakSelf;
 		  if (g && g.onPick)
 			  g.onPick (scene);
 		};
@@ -1815,7 +1823,7 @@ static const CGFloat kGalGap = 12.0;
 
 - (void)shutdown
 {
-	for (MugenVis018SceneTile* t in _tiles)
+	for (MugenVis019SceneTile* t in _tiles)
 		[t shutdown];
 	self.onPick = nil;
 	self.onShuffle = nil;
@@ -1863,7 +1871,7 @@ static const CGFloat kGalGap = 12.0;
 
 - (void)setCurrentScene:(int)scene hasImage:(BOOL)hasImage
 {
-	for (MugenVis018SceneTile* t in _tiles)
+	for (MugenVis019SceneTile* t in _tiles)
 	{
 		NSString* note = (t.scene == Mugen::kSceneImage && !hasImage) ? @"arrasta ou cola (⌘V) uma imagem" : nil;
 		[t setCurrent:(t.scene == scene) note:note];
@@ -1873,7 +1881,7 @@ static const CGFloat kGalGap = 12.0;
 - (void)updateTileVisibility
 {
 	const NSRect visible = _scroll.contentView.documentVisibleRect;
-	for (MugenVis018SceneTile* t in _tiles)
+	for (MugenVis019SceneTile* t in _tiles)
 		[t setRunning:NSIntersectsRect (NSInsetRect (t.frame, -4, -4), visible)];
 }
 
@@ -1914,11 +1922,11 @@ static const CGFloat kGalGap = 12.0;
 // =============================================================================
 #pragma mark - Slider com duplo-clique para repor
 // =============================================================================
-@interface MugenVis018Slider : NSSlider
+@interface MugenVis019Slider : NSSlider
 @property (nonatomic) double defaultValue;
 @end
 
-@implementation MugenVis018Slider
+@implementation MugenVis019Slider
 
 - (void)mouseDown:(NSEvent*)event
 {
@@ -1936,19 +1944,19 @@ static const CGFloat kGalGap = 12.0;
 // =============================================================================
 #pragma mark - Vista principal (visuais + painel de controlos)
 // =============================================================================
-@interface MugenVis018MainView : NSView <NSMenuDelegate>
+@interface MugenVis019MainView : NSView <NSMenuDelegate>
 - (instancetype)initWithFrame:(NSRect)frame plugin:(MugenVisualizer*)plugin;
 - (void)detach;
 // Pede à DAW para mudar o tamanho da janela do plugin; devolve NO se ela não deixar
 @property (nonatomic, copy) BOOL (^resizeRequest) (CGFloat width, CGFloat height);
 @end
 
-@implementation MugenVis018MainView
+@implementation MugenVis019MainView
 {
 	MugenVisualizer* _plugin;
-	MugenVis018CanvasView* _mtk;
-	MugenVis018Renderer* _renderer;
-	MugenVis018Stage* _stage;
+	MugenVis019CanvasView* _mtk;
+	MugenVis019Renderer* _renderer;
+	MugenVis019Stage* _stage;
 	NSView* _panel;
 	NSTextField* _title;
 	NSTextField* _credit;
@@ -1969,7 +1977,7 @@ static const CGFloat kGalGap = 12.0;
 	NSButton* _stripNext;
 	NSTextField* _stripHint;                   // atalhos de teclado
 	int _stripScene;
-	MugenVis018Gallery* _gallery;              // nil = fechada
+	MugenVis019Gallery* _gallery;              // nil = fechada
 	NSView* _ctrlStrip;                        // botão "⚙ Controlos" por cima dos visuais
 	NSButton* _ctrlButton;
 	BOOL _panelVisible;                        // painel de controlos à vista?
@@ -2022,9 +2030,9 @@ static const CGFloat kCellMinW2 = 150.0;
 	[super viewDidMoveToWindow];
 	if (!self.window)
 		return;
-	__weak MugenVis018MainView* weakSelf = self;
+	__weak MugenVis019MainView* weakSelf = self;
 	dispatch_async (dispatch_get_main_queue (), ^{
-	  MugenVis018MainView* m = weakSelf;
+	  MugenVis019MainView* m = weakSelf;
 	  if (m && m.window && m->_plugin && !m->_gallery)
 		  [m.window makeFirstResponder:m->_mtk];
 	});
@@ -2053,15 +2061,15 @@ static const CGFloat kCellMinW2 = 150.0;
 
 	// --- área dos visuais ----------------------------------------------------
 	id<MTLDevice> device = MTLCreateSystemDefaultDevice ();
-	_mtk = [[MugenVis018CanvasView alloc] initWithFrame:NSZeroRect device:device];
+	_mtk = [[MugenVis019CanvasView alloc] initWithFrame:NSZeroRect device:device];
 	[_mtk setInkPlugin:plugin];
 	[_mtk registerForDraggedTypes:@[ NSPasteboardTypeFileURL, NSPasteboardTypeTIFF, NSPasteboardTypePNG ]];
-	__weak MugenVis018MainView* weakMain = self;
+	__weak MugenVis019MainView* weakMain = self;
 	_mtk.messageHandler = ^(NSString* message) {
 	  [weakMain showToast:message];
 	};
 	_mtk.keyHandler = ^BOOL (NSEvent* event) {
-	  MugenVis018MainView* m = weakMain;
+	  MugenVis019MainView* m = weakMain;
 	  return m ? [m handleKey:event stage:NO] : NO;
 	};
 	_panelVisible = (plugin && plugin->uiPanelVisible) ? YES : NO;
@@ -2072,7 +2080,7 @@ static const CGFloat kCellMinW2 = 150.0;
 	MVConfigureMetalView (_mtk, 60);
 	[self addSubview:_mtk];
 
-	_renderer = [[MugenVis018Renderer alloc] initWithPlugin:plugin view:_mtk];
+	_renderer = [[MugenVis019Renderer alloc] initWithPlugin:plugin view:_mtk];
 	_mtk.delegate = _renderer;
 	_mtk.allowRun = YES;
 
@@ -2337,7 +2345,7 @@ static const CGFloat kCellMinW2 = 150.0;
 		}
 		else
 		{
-			MugenVis018Slider* slider = [[MugenVis018Slider alloc] initWithFrame:NSZeroRect];
+			MugenVis019Slider* slider = [[MugenVis019Slider alloc] initWithFrame:NSZeroRect];
 			slider.minValue = 0.0;
 			slider.maxValue = 1.0;
 			slider.doubleValue = spec.defaultNorm;
@@ -3018,19 +3026,19 @@ static bool MVWriteFile (NSString* path, const std::string& text)
 	if (!_plugin)
 		return;
 
-	__weak MugenVis018MainView* weakSelf = self;
-	_stage = [[MugenVis018Stage alloc] initWithPlugin:_plugin
+	__weak MugenVis019MainView* weakSelf = self;
+	_stage = [[MugenVis019Stage alloc] initWithPlugin:_plugin
 	                                         onClose:^{
 		                                         // largar o Palco só no próximo ciclo, depois de o
 		                                         // macOS terminar de fechar a janela
 		                                         dispatch_async (dispatch_get_main_queue (), ^{
-			                                         MugenVis018MainView* strongSelf = weakSelf;
+			                                         MugenVis019MainView* strongSelf = weakSelf;
 			                                         if (strongSelf)
 				                                         [strongSelf stageDidClose];
 		                                         });
 	                                         }];
 	[_stage setKeyHandler:^BOOL (NSEvent* event) {
-	  MugenVis018MainView* m = weakSelf;
+	  MugenVis019MainView* m = weakSelf;
 	  return m ? [m handleKey:event stage:YES] : NO;
 	}];
 	[_stage show];
@@ -3050,7 +3058,7 @@ static bool MVWriteFile (NSString* path, const std::string& text)
 {
 	if (!_stage)
 		return;
-	MugenVis018Stage* s = _stage;
+	MugenVis019Stage* s = _stage;
 	_stage = nil;
 	[s close];
 	_stageButton.title = @"Abrir Palco";
@@ -3154,8 +3162,8 @@ static bool MVWriteFile (NSString* path, const std::string& text)
 {
 	if (_gallery || !_plugin || [_renderer errorText])
 		return;
-	_gallery = [[MugenVis018Gallery alloc] initWithFrame:self.bounds plugin:_plugin device:_mtk.device];
-	__weak MugenVis018MainView* weakSelf = self;
+	_gallery = [[MugenVis019Gallery alloc] initWithFrame:self.bounds plugin:_plugin device:_mtk.device];
+	__weak MugenVis019MainView* weakSelf = self;
 	_gallery.onPick = ^(int scene) {
 	  [weakSelf pickScene:scene];
 	};
@@ -3169,7 +3177,7 @@ static bool MVWriteFile (NSString* path, const std::string& text)
 	  });
 	};
 	_gallery.keyHandler = ^BOOL (NSEvent* event) {
-	  MugenVis018MainView* m = weakSelf;
+	  MugenVis019MainView* m = weakSelf;
 	  return m ? [m handleKey:event stage:NO] : NO;
 	};
 	[self addSubview:_gallery positioned:NSWindowAbove relativeTo:nil];
@@ -3183,7 +3191,7 @@ static bool MVWriteFile (NSString* path, const std::string& text)
 {
 	if (!_gallery)
 		return;
-	MugenVis018Gallery* g = _gallery;
+	MugenVis019Gallery* g = _gallery;
 	_gallery = nil;
 	[g shutdown];
 	[g removeFromSuperview];
@@ -3638,7 +3646,7 @@ static int MVColumnsForWidth (CGFloat width)
 		[self updateLabelAt:idx];
 }
 
-- (void)sliderChanged:(MugenVis018Slider*)slider
+- (void)sliderChanged:(MugenVis019Slider*)slider
 {
 	if (!_plugin)
 		return;
@@ -3953,7 +3961,7 @@ public:
 
 		NSView* parentView = (__bridge NSView*)parent;
 		const NSRect frame = NSMakeRect (0, 0, rect.getWidth (), rect.getHeight ());
-		MugenVis018MainView* view = [[MugenVis018MainView alloc] initWithFrame:frame plugin:plugin];
+		MugenVis019MainView* view = [[MugenVis019MainView alloc] initWithFrame:frame plugin:plugin];
 		MacVisualView* selfPtr = this; // o bloco é largado em releaseNative, antes de esta vista morrer
 		view.resizeRequest = ^BOOL (CGFloat w, CGFloat h) {
 		  return selfPtr->requestResize ((int)std::lround (w), (int)std::lround (h)) ? YES : NO;
@@ -3983,7 +3991,7 @@ public:
 		}
 		if (nativeView)
 		{
-			MugenVis018MainView* view = (__bridge MugenVis018MainView*)nativeView;
+			MugenVis019MainView* view = (__bridge MugenVis019MainView*)nativeView;
 			[view setFrame:NSMakeRect (0, 0, newSize->getWidth (), newSize->getHeight ())];
 		}
 		return Steinberg::kResultTrue;
@@ -4017,7 +4025,7 @@ private:
 	{
 		if (!nativeView)
 			return;
-		MugenVis018MainView* view = (MugenVis018MainView*)CFBridgingRelease (nativeView);
+		MugenVis019MainView* view = (MugenVis019MainView*)CFBridgingRelease (nativeView);
 		nativeView = nullptr;
 		view.resizeRequest = nil;
 		[view detach];
@@ -4025,7 +4033,7 @@ private:
 	}
 
 	MugenVisualizer* plugin;
-	void* nativeView = nullptr; // MugenVis018MainView retido manualmente
+	void* nativeView = nullptr; // MugenVis019MainView retido manualmente
 };
 
 //------------------------------------------------------------------------------

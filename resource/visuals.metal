@@ -36,7 +36,8 @@
 //          mistura, espelho, tempo do fluxo
 //   64 Draco forma A 65 Draco forma B 66 metamorfose (0..1) 67 semente da percussão
 //   68 Astra densidade 69 Astra dispersão 70 Astra velocidade 71 Astra distância voada
-//   72 ângulo de rolar (0.0.16; integrado pelo renderer) 73..75 reservados
+//   72 ângulo de rolar (0.0.16; integrado pelo renderer) 73 simetria de destino
+//   74 progresso da mudança de simetria (0.0.18) 75 efeito de imagem de destino (0.0.18)
 //  buffers: 1 64 bandas · 2 forma de onda · 3 picos · 4 ondulações · 5 cores
 //           da paleta Personalizada · 6 pincel · 7 (livre)
 // =============================================================================
@@ -1479,13 +1480,13 @@ float3 liquidImage (int mode, float2 uv, float aspect, constant float* U, consta
 }
 
 float3 sceneImage3D (float2 uv, float2 p, float aspect, constant float* U, constant float* S,
-                     texture2d<float> img, sampler smp, int pal, float hue, constant float4* C)
+                     texture2d<float> img, sampler smp, int pal, float hue, constant float4* C, int selOverride = -1)
 {
     float t = U[0];
     float beat = U[11] * U[20];
     float A = max (U[40], 0.1);                 // proporção da imagem
     // 0..4 líquidos · 5 Relevo 3D · 6 Janela · 7 Túnel · 8 Esfera
-    int sel = int (U[41] + 0.5);
+    int sel = selOverride >= 0 ? selOverride : int (U[41] + 0.5);   // 0.0.18: na transição a imagem B usa o efeito de destino
     int mode = sel == 5 ? 0 : (sel == 6 ? 1 : (sel == 7 ? 4 : 5));   // (numeração interna dos efeitos 3D)
     float T = U[63];
     bool hasImg = U[42] > 0.5;
@@ -1895,7 +1896,7 @@ float3 sceneAstra (float2 p, constant float* U, constant float* S, int pal, floa
 float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
                    constant float* U, constant float* S, constant float* W, constant float* P,
                    constant float4* R, constant float4* C, int pal, float hue,
-                   texture2d<float> img, sampler smp, constant float4* V)
+                   texture2d<float> img, sampler smp, constant float4* V, int imgSel = -1)
 {
     // 0.0.16: Distorção — o espaço ondula como ar quente/água (os graves aumentam)
     if (scene != 3)
@@ -1913,7 +1914,7 @@ float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
     if (scene == 1) return sceneGaia (p, U, S, pal, hue, C);
     if (scene == 2) return sceneDraco (p, U, S, pal, hue, C);
     if (scene == 4) return sceneAstra (p, U, S, pal, hue, C);
-    return sceneImage3D (uv, p, aspect, U, S, img, smp, pal, hue, C);
+    return sceneImage3D (uv, p, aspect, U, S, img, smp, pal, hue, C, imgSel);
 }
 
 // ---------------------------------------------------------------------------
@@ -1964,6 +1965,11 @@ fragment float4 mv_feedback (VSOut in [[stage_in]],
     float fb = clamp (U[15], 0.0, 1.0);
     float calmAmt = clamp (U[49], 0.0, 1.0);
     float keep = pow (max (mix (0.985 * fb, 0.9 * pow (fb, 1.6), calmAmt), 0.0001), frameScale);
+    // 0.0.18: durante uma mudança de cena o rasto sobe um pouco (desfoque de
+    // movimento): a passagem fica líquida em vez de um fundido seco
+    float sceneMix = U[36];
+    if (sceneMix > 0.001)
+        keep = max (keep, pow (0.62 * sin (3.14159265 * clamp (sceneMix, 0.0, 1.0)), frameScale));
     prev *= keep;
     prev = max (hueRotate (prev, 0.0025 * frameScale * (0.4 + U[9]) * calm), float3 (0.0));
 
@@ -1971,13 +1977,30 @@ fragment float4 mv_feedback (VSOut in [[stage_in]],
     int scene = int (U[12] + 0.5);
     int pal = int (U[13] + 0.5);
     float hue = U[21];
-    float3 add = sceneColor (scene, uv, p, aspect, U, S, W, P, R, C, pal, hue, imgTex, smp, V);
-    // transição de look: as duas cenas desenham ao mesmo tempo e misturam-se
-    float sceneMix = U[36];
-    if (sceneMix > 0.001)
+    float3 add;
+    if (sceneMix <= 0.001)
+        add = sceneColor (scene, uv, p, aspect, U, S, W, P, R, C, pal, hue, imgTex, smp, V);
+    else
     {
-        float3 addB = sceneColor (int (U[35] + 0.5), uv, p, aspect, U, S, W, P, R, C, pal, hue, imgTex, smp, V);
-        add = mix (add, addB, float3 (sceneMix));
+        // 0.0.18: mudança de cena "através": a cena antiga aproxima-se e passa
+        // por nós enquanto a nova chega de longe; a nova nasce do centro por uma
+        // fronteira orgânica (ruído) com um fio de luz da paleta na costura.
+        float e = clamp (sceneMix, 0.0, 1.0);
+        float2 pA = p * (1.0 - 0.22 * e);
+        float2 pB = p * (1.0 + 0.30 * (1.0 - e));
+        float2 uvA = pA / float2 (aspect, 1.0) + 0.5;
+        float2 uvB = pB / float2 (aspect, 1.0) + 0.5;
+        float3 addA = sceneColor (scene, uvA, pA, aspect, U, S, W, P, R, C, pal, hue, imgTex, smp, V);
+        float3 addB = sceneColor (int (U[35] + 0.5), uvB, pB, aspect, U, S, W, P, R, C, pal, hue, imgTex, smp, V, int (U[75] + 0.5));
+        float rn = length (p) / (0.5 * length (float2 (aspect, 1.0)));      // 0 no centro, 1 nos cantos
+        float nz = vnoise (p * 3.0 + t * 0.4) * 0.65 + vnoise (p * 7.0 - t * 0.3) * 0.35;
+        float key = 0.6 * rn + 0.4 * nz;
+        const float soft = 0.13;
+        float w = mix (0.20 - soft, 0.92 + soft, e);                        // a fronteira percorre o ecrã do início ao fim
+        float m = smoothstep (key - soft, key + soft, w);
+        add = mix (addA, addB, float3 (m));
+        float seam = pow (m * (1.0 - m) * 4.0, 4.0);                         // só um fio fino na fronteira
+        add += palette (C, U, 0.7, pal, hue) * seam * 0.12 * sin (3.14159265 * e);
     }
 
     float inject = mix (0.25 + 0.75 * (1.0 - keep), 1.0 - keep, calmAmt);   // nas cenas 3D o brilho não sobe com o rasto
@@ -2003,6 +2026,19 @@ fragment float4 mv_feedback (VSOut in [[stage_in]],
 //    5 Reflexo       o fundo do ecrã vira água que espelha a imagem
 //  Grão (U[33]) soma-se a qualquer lente.
 // ---------------------------------------------------------------------------
+// caleidoscópio com 'segs' espelhos (1 = nada)
+float2 kaleido (float2 p, float segs)
+{
+    if (segs < 1.5)
+        return p;
+    float r = length (p);
+    float a = atan2 (p.y, p.x);
+    float seg = 2.0 * M_PI_F / segs;
+    a = a - seg * floor (a / seg);
+    a = abs (a - seg * 0.5);
+    return r * float2 (cos (a), sin (a));
+}
+
 float luma (float3 c)
 {
     return dot (c, float3 (0.2126, 0.7152, 0.0722));
@@ -2106,17 +2142,20 @@ fragment float4 mv_post (VSOut in [[stage_in]],
     // rotação presa ao compasso da DAW (0 quando a sincronização está desligada)
     p = rot2 (U[29]) * p;
 
-    // simetria / caleidoscópio
+    // simetria / caleidoscópio. 0.0.18: ao mudar, desdobra a antiga e dobra a
+    // nova (os espelhos "abrem-se" e "fecham-se" em vez de saltar)
     float segs = U[14];
-    if (segs > 1.5)
+    float segsB = U[73];
+    float symMix = clamp (U[74], 0.0, 1.0);
+    if (symMix > 0.001 && abs (segs - segsB) > 0.5)
     {
-        float r = length (p);
-        float a = atan2 (p.y, p.x);
-        float seg = 2.0 * M_PI_F / segs;
-        a = a - seg * floor (a / seg);
-        a = abs (a - seg * 0.5);
-        p = r * float2 (cos (a), sin (a));
+        float2 pa = kaleido (p, segs);
+        float2 pb = kaleido (p, segsB);
+        p = symMix < 0.5 ? mix (pa, p, smoothstep (0.0, 1.0, symMix * 2.0))
+                         : mix (p, pb, smoothstep (0.0, 1.0, symMix * 2.0 - 1.0));
     }
+    else
+        p = kaleido (p, segs);
     float2 uv = p / float2 (aspect, 1.0) + 0.5;
 
     // glitch: fatias horizontais deslocadas nos beats

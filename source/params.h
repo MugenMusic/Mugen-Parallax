@@ -80,6 +80,9 @@ enum ParamId : Steinberg::uint32
 	kParamAstraChroma,   // Astra: dispersão cromática
 	kParamAstraSpeed,    // Astra: velocidade do voo
 
+	// --- novos na 0.0.18 ---
+	kParamAutoMode,      // como a Cena automática muda: Sequência · Cena aleatória · Cena + look
+
 	kNumParams
 };
 
@@ -164,6 +167,8 @@ constexpr int kNumImageModesV007 = 5;
 constexpr int kNumLineStyles = 5;
 constexpr int kNumPerformance = 3;   // Eco · Equilibrado · Máximo
 constexpr int kNumDracoForms = 5;    // Auto · Serpente · Espiral · Trança · Anel
+constexpr int kNumAutoModes = 3;     // Sequência · Cena aleatória · Cena + look aleatórios
+enum AutoMode { kAutoSequence = 0, kAutoRandomScene, kAutoRandomLook };
 enum PerformanceMode { kPerfEco = 0, kPerfBalanced, kPerfMax };
 enum MidiMode { kMidiOff = 0, kMidiScenes, kMidiMemories, kMidiPulses };
 constexpr int kNumSymmetries = 8;
@@ -183,6 +188,7 @@ extern const char* const kLineStyleNames[kNumLineStyles];
 extern const char* const kPerformanceNames[kNumPerformance];
 extern const char* const kMirrorNames[kNumMirrors];
 extern const char* const kDracoFormNames[kNumDracoForms];
+extern const char* const kAutoModeNames[kNumAutoModes];
 // Parâmetros que só fazem sentido na cena Imagem (o painel mostra-os numa secção à parte)
 bool paramIsImageOnly (ParamId id);
 // 0.0.15: controlos que só fazem sentido numa cena (aparecem numa secção própria
@@ -211,6 +217,12 @@ const char* paramHelp (ParamId id);
 const char* groupInfo (int group, int scene);
 // a cena e como reage a cada elemento do som
 const char* sceneInfo (int scene);
+
+// 0.0.18: valor de origem de um controlo NUMA CENA (o ponto de partida mais
+// bonito de cada cena). É o que o ↺ Repor e o duplo-clique usam, e à volta do
+// qual o aleatório escolhe a câmara. Para a maioria dos controlos é o valor por
+// defeito normal.
+double sceneDefault (ParamId id, int scene);
 
 // Duração de cada opção de Transição: tempos (semínimas) e compassos.
 // Duração total = beats + bars * comprimento do compasso.

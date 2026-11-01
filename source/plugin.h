@@ -146,6 +146,13 @@ public:
 	// (menos a cena); senão só esse separador. Os controlos com cadeado ficam.
 	// Pode-se desfazer como o aleatório. Devolve quantos controlos mudaram.
 	int uiResetLook (int group);
+	// 0.0.18: muda para uma cena ao calhas (diferente da atual). withLook = true
+	// também sorteia todos os efeitos para essa cena (respeita os cadeados; com
+	// cadeado na Cena, só os efeitos mudam).
+	void uiRandomScene (bool withLook);
+	// 0.0.18: Cena automática aleatória — a vista principal chama isto a cada
+	// imagem; muda de cena a cada N compassos (com a DAW parada conta o tempo a 120 BPM)
+	void uiAutoSceneTick (bool running, double quarters, double barLength);
 	// Cadeado: o aleatório (botão, separador, gatilho da DAW) e o Repor não mexem
 	// nesse controlo. Fica guardado no projeto.
 	bool uiIsLocked (ParamId id) const { return id < kNumParams && lockedParams[id]; }
@@ -251,6 +258,9 @@ private:
 	// Aleatório (só thread principal, exceto os atómicos do gatilho)
 	Randomizer randomizer;
 	bool lockedParams[kNumParams] = {};   // 0.0.16: cadeados (só a thread da interface)
+	long autoBlock = -1;                  // 0.0.18: último bloco de N compassos visto
+	bool autoRunning = false;
+	bool autoPrimed = false;
 	Look undoLook;
 	bool hasUndoLook = false;
 	std::atomic<uint32_t> randomTriggerSeq {0};

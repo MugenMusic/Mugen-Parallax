@@ -107,6 +107,10 @@ int Randomizer::pick (int n)
 void Randomizer::randomizeParam (Look& out, ParamId id, bool hasImage)
 {
 	double v = paramSpec (id).defaultNorm;
+	// 0.0.18: a câmara, o rasto, a distorção e o bloom são escolhidos à volta do
+	// ponto de partida da cena (a cena já foi escolhida: vem antes no ciclo)
+	const int scene = normToIndex (out.values[kParamScene], kNumScenes);
+	const double sd = sceneDefault (id, scene);
 	switch (id)
 	{
 		case kParamScene:
@@ -130,10 +134,10 @@ void Randomizer::randomizeParam (Look& out, ParamId id, bool hasImage)
 			v = indexToNorm (uni (0, 1) < 0.5 ? 0 : 1 + pick (kNumSymmetries - 1), kNumSymmetries);
 			break;
 		case kParamSmoothing:   v = uni (0.2, 0.8); break;
-		case kParamFeedback:    v = uni (0, 1) < 0.6 ? uni (0.0, 0.3) : uni (0.3, 0.75); break; // Rasto: quase sempre curto
-		case kParamZoom:        v = uni (0.35, 0.8); break;
+		case kParamFeedback:    v = uni (std::max (0.0, sd - 0.12), std::min (0.75, sd + 0.3)); break; // Rasto
+		case kParamZoom:        v = uni (sd - 0.15, sd + 0.15); break;
 		case kParamRotation:    v = uni (0.38, 0.66); break;
-		case kParamWarp:        v = uni (0.0, 0.7); break;
+		case kParamWarp:        v = uni (0.0, std::min (0.7, sd * 2.5 + 0.1)); break;
 		case kParamGlitch:
 		{
 			// quase sempre pouco, às vezes médio, raramente forte
@@ -162,7 +166,7 @@ void Randomizer::randomizeParam (Look& out, ParamId id, bool hasImage)
 		case kParamImageTint:   v = uni (0, 1) < 0.5 ? 0.0 : uni (0.2, 0.8); break;
 		case kParamLineStyle:   v = indexToNorm (1 + pick (kNumLineStyles - 1), kNumLineStyles); break;
 		case kParamTilt:        v = uni (0, 1) < 0.3 ? uni (0.0, 0.1) : uni (0.15, 0.7); break;
-		case kParamBloom:       v = uni (0.25, 0.8); break;
+		case kParamBloom:       v = uni (std::max (0.2, sd - 0.2), std::min (0.9, sd + 0.15)); break;
 		case kParamDracoForm:   // metade das vezes "Auto" (muda de forma sozinho nos drops)
 			v = indexToNorm (uni (0, 1) < 0.5 ? 0 : 1 + pick (kNumDracoForms - 1), kNumDracoForms);
 			break;
@@ -173,6 +177,17 @@ void Randomizer::randomizeParam (Look& out, ParamId id, bool hasImage)
 	}
 	out.values[id] = std::clamp (v, 0.0, 1.0);
 	out.has[id] = true;
+}
+
+//------------------------------------------------------------------------------
+int Randomizer::pickScene (int current, bool hasImage)
+{
+	int options[kNumScenes];
+	int n = 0;
+	for (int s = 0; s < kNumScenes; ++s)
+		if (s != current && (s != kSceneImage || hasImage))
+			options[n++] = s;
+	return n > 0 ? options[pick (n)] : current;
 }
 
 //------------------------------------------------------------------------------

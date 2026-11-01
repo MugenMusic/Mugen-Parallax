@@ -18,6 +18,35 @@ const char* const kSceneNames[kNumScenes] = {
 const char* const kPerformanceNames[kNumPerformance] = { "Eco", "Equilibrado", "Máximo" };
 const char* const kMirrorNames[kNumMirrors] = { "Nenhum", "Horizontal", "Vertical", "Quádruplo" };
 const char* const kDracoFormNames[kNumDracoForms] = { "Auto", "Serpente", "Espiral", "Trança", "Anel" };
+const char* const kAutoModeNames[kNumAutoModes] = { "Sequência", "Cena aleatória", "Cena + look" };
+
+//------------------------------------------------------------------------------
+// 0.0.18: ponto de partida de cada cena (escolhido a ver as cenas com vários
+// valores): a Gaia fica com o planeta inteiro no ecrã e sem ondular; a Astra
+// com a lente mais aberta; o Draco com rasto de néon; a Imagem a derreter um
+// pouco.            Nagasaki  Gaia   Draco  Imagem  Astra
+static const double kSceneZoom[kNumScenes]  = { 0.62, 0.50, 0.62, 0.62, 0.45 };
+static const double kSceneWarp[kNumScenes]  = { 0.15, 0.06, 0.20, 0.30, 0.12 };
+static const double kSceneTrail[kNumScenes] = { 0.15, 0.10, 0.30, 0.10, 0.35 };
+static const double kSceneBloom[kNumScenes] = { 0.60, 0.55, 0.70, 0.40, 0.75 };
+static const double kSceneGlitch[kNumScenes] = { 0.00, 0.00, 0.05, 0.00, 0.00 };
+
+double sceneDefault (ParamId id, int scene)
+{
+	if (scene >= 0 && scene < kNumScenes)
+	{
+		switch (id)
+		{
+			case kParamZoom: return kSceneZoom[scene];
+			case kParamWarp: return kSceneWarp[scene];
+			case kParamFeedback: return kSceneTrail[scene];
+			case kParamBloom: return kSceneBloom[scene];
+			case kParamGlitch: return kSceneGlitch[scene];
+			default: break;
+		}
+	}
+	return paramSpec (id).defaultNorm;
+}
 
 // 0.0.13 → 0.0.14: Relevo 3D, Janela, Blocos→Relevo, Tecido→Mármore, Túnel, Esfera
 int convertImageModeV013 (int oldIndex)
@@ -60,6 +89,7 @@ int paramGroup (ParamId id)
 		case kParamScene:
 		case kParamTransition:
 		case kParamAutoScene:
+		case kParamAutoMode:
 		case kParamRandomTrigger:
 		case kParamMemory:
 			return kGroupScene;
@@ -97,7 +127,8 @@ const char* paramHelp (ParamId id)
 	{
 		case kParamScene: return "O mundo visual (também com Tab ou ← →)";
 		case kParamTransition: return "Quanto demora a passar de um look para outro";
-		case kParamAutoScene: return "Muda de cena sozinho (com a DAW a tocar)";
+		case kParamAutoScene: return "De quantos em quantos compassos muda sozinho";
+		case kParamAutoMode: return "Por ordem · cena ao calhas · cena e todos os efeitos";
 		case kParamRandomTrigger: return "Na automação: Off → On cria um look novo";
 		case kParamPalette: return "As cores das luzes e dos acentos";
 		case kParamHue: return "Roda todas as cores à volta do círculo";
@@ -141,11 +172,11 @@ const char* sceneInfo (int scene)
 {
 	switch (scene)
 	{
-		case kSceneNagasaki: return "Lago japonês ao anoitecer  ·  kick: ondas  ·  percussão: lanternas  ·  hi-hats: pétalas  ·  melodia: torii dourados";
-		case kSceneGaia: return "A Terra vista do espaço  ·  kick e percussão: relâmpagos  ·  hi-hats: auroras  ·  melodia: luzes de vida";
-		case kSceneDraco: return "Dragão biomecânico  ·  kick: pulso na espinha  ·  percussão: vértebras  ·  hi-hats: anéis  ·  melodia: cordão";
-		case kSceneImage: return "A tua imagem viva  ·  percussão: contraste  ·  hi-hats: faíscas  ·  melodia: fluxo  ·  efeitos: cor";
-		case kSceneAstra: return "Voo pelas estrelas  ·  kick: acelera  ·  percussão: estrelas explodem  ·  hi-hats: cintilam  ·  drop: hiperespaço";
+		case kSceneNagasaki: return "Lago ao anoitecer · kick: ondas · perc.: lanternas · hats: pétalas · melodia: torii";
+		case kSceneGaia: return "A Terra · kick e perc.: relâmpagos · hats: auroras · melodia: luzes de vida";
+		case kSceneDraco: return "Dragão · kick: pulso · perc.: vértebras · hats: anéis · melodia: cordão";
+		case kSceneImage: return "A tua imagem · perc.: contraste · hats: faíscas · melodia: fluxo · efeitos: cor";
+		case kSceneAstra: return "Estrelas · kick: acelera · perc.: explosões · hats: cintilar · drop: hiperespaço";
 		default: return "";
 	}
 }
@@ -395,6 +426,7 @@ static const ParamSpec kSpecs[kNumParams] = {
 	{ kParamAstraDensity, "Astra: densidade",   "Densidade",   ParamKind::Percent, 0.55, 0, nullptr,          0.0,   1.0,  true },
 	{ kParamAstraChroma, "Astra: dispersão cromática", "Dispersão", ParamKind::Percent, 0.45, 0, nullptr,     0.0,   1.0,  true },
 	{ kParamAstraSpeed,  "Astra: velocidade",   "Velocidade",  ParamKind::Percent, 0.45, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamAutoMode,    "Modo automático",     "Modo auto",   ParamKind::List,    0.0,  kNumAutoModes, kAutoModeNames, 0.0, 0.0, true },
 };
 
 //------------------------------------------------------------------------------
@@ -406,6 +438,7 @@ bool paramInLook (ParamId id)
 		case kParamSensitivity:
 		case kParamTempoSync:
 		case kParamAutoScene:
+		case kParamAutoMode:
 		case kParamSafeMode:
 		case kParamMemory:
 		case kParamTransition:
@@ -465,6 +498,7 @@ const char* paramKey (ParamId id)
 		case kParamAstraDensity: return "astradensity";
 		case kParamAstraChroma: return "astrachroma";
 		case kParamAstraSpeed: return "astraspeed";
+		case kParamAutoMode: return "automode";
 		case kNumParams: break;
 	}
 	return "";

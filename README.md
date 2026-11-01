@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.17** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.18** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -168,7 +168,7 @@ O painel mostra **um separador de cada vez**. Cada controlo tem por baixo uma fr
 
 | Separador | Controlos |
 |---|---|
-| **Cena** | Cena · Transição · Cena automática · Aleatório (gatilho). A linha de cima descreve a cena e a que elemento do som reage cada coisa. |
+| **Cena** | Cena · Transição · Cena automática · **Modo automático** · Aleatório (gatilho) e os botões **🎲 Só a cena** e **🎲 Cena + look**. A linha de cima descreve a cena e a que elemento do som reage cada coisa. |
 | **✦ Imagem / Draco / Astra** | os controlos próprios da cena atual (Nagasaki e Gaia não têm: o separador fica "—") |
 | **Cor e luz** | Paleta · Matiz · Brilho · Bloom |
 | **Câmara** | Zoom · Rotação · Inclinação · **Distorção** (o espaço ondula como ar quente; os graves aumentam) · **Rasto** (eco do movimento: 0 = nítido, 100% = rastos longos — era o "Feedback") |
@@ -202,14 +202,38 @@ Todos os controlos são automatizáveis na DAW. **Duplo-clique** ou **Alt + cliq
   - **Botão direito** → "Guardar look atual em…" (por cima) ou "Limpar".
   - **Guardar** → guarda na memória selecionada (ou na primeira vazia).
   - Letras brancas = memória com look; cinzentas = vazia; botão aceso = memória atual.
-- **Transição** (controlo no painel): Corte, 1 tempo, 2 tempos, 1, 2, 4 ou 8 compassos. Segue o tempo da DAW (ou o BPM estimado, ou 120). Durante a transição as **cenas e paletas fundem-se** e as lentes trocam suavemente; o canto mostra "Transição → …  %".
+- **Transição** (controlo no painel): Corte, 1 tempo, 2 tempos, 1, 2, 4 ou 8 compassos. Segue o tempo da DAW (ou o BPM estimado, ou 120). O canto mostra "Transição → …  %". **0.0.18 — transições fluidas**: a cena antiga avança na tua direção e passa por ti enquanto a nova chega de longe e nasce do centro por uma fronteira orgânica (com um fio de luz da paleta e um pouco de rasto de movimento); a **Simetria** abre os espelhos antigos e fecha os novos em vez de saltar; os **efeitos da imagem** (ex.: Mármore → Esfera) passam de um para o outro da mesma forma; as paletas fundem-se e as lentes trocam suavemente; na Cena automática em Sequência a cena nova entra durante o 1.º compasso em vez de um corte seco.
+
+### Cena automática e cenas aleatórias (0.0.18)
+
+| Controlo | O que faz |
+|---|---|
+| **Cena automática** | Off · 4 · 8 · 16 compassos — de quanto em quanto tempo muda |
+| **Modo automático** | **Sequência** (as cenas por ordem, como antes) · **Cena aleatória** (outra cena ao calhas, mantém os efeitos) · **Cena + look** (outra cena ao calhas **e todos os efeitos sorteados para ela**) |
+
+- Os modos aleatórios funcionam também com a DAW parada (contam o tempo a 120 BPM) e usam a **Transição** escolhida.
+- Respeitam os **🔒 cadeados**: com cadeado na **Cena**, o modo Cena + look muda só os efeitos e a cena fica; com cadeado na Paleta, as cores ficam…
+- **Para usar só uma cena, sem nada a mudar**: Cena automática em **Off**. Para a ver "limpa", carrega em **↺** (Repor): fica no ponto de partida dessa cena.
+- No separador **Cena** há os botões **🎲 Só a cena** e **🎲 Cena + look** para fazer o mesmo à mão (também no botão direito do 🎲).
+
+### Ponto de partida de cada cena (0.0.18)
+
+O **↺ Repor** e o **duplo-clique** num controlo já não usam um valor igual para todas as cenas: cada cena tem o seu ponto de partida, escolhido a ver as cenas com vários valores. O aleatório também escolhe a câmara à volta desse ponto.
+
+| | Zoom | Distorção | Rasto | Bloom | Glitch |
+|---|---|---|---|---|---|
+| Nagasaki | 62% | 15% | 15% | 60% | 0 |
+| Gaia | 50% (o planeta inteiro no ecrã) | 6% (sem ondular) | 10% | 55% | 0 |
+| Draco | 62% | 20% | 30% (rasto de néon) | 70% | 5% |
+| Imagem | 62% | 30% | 10% | 40% | 0 |
+| Astra | 45% (lente mais aberta) | 12% | 35% | 75% | 0 |
 - **Automação**: na DAW aparece o parâmetro **Memória** (Manual, A…H). Desenha-o no arranjo para mudar de look nas secções da música. "Manual" não muda nada.
 - **Biblioteca** (menu): 15 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
   `~/Library/Application Support/Mugen/Mugen Visualizer/Presets/` (formato `.mvpreset`, texto simples — podes copiá-los para outro Mac). "Abrir pasta dos presets" abre-a no Finder.
 - Presets Mugen: Nagasaki ao Anoitecer, Nagasaki Néon, Gaia Viva, Gaia Aurora, Draco Síntese, Draco Rubro, **Draco Espiral**, **Draco Ouroboros**, **Astra Hiperespaço**, **Astra Poeira de Estrelas**, Mármore Vivo, Rorschach, Metal Líquido, Imagem em Relevo, Imagem Planeta.
 - Presets, memórias e projetos de versões antigas continuam a abrir: as cenas antigas passam para a nova mais parecida (água, vidro e geometria sagrada → Nagasaki; natureza → Gaia; túneis, metal e máquinas → Draco; Imagem → Imagem com Relevo 3D).
 
-> Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena, Modo seguro, Notas MIDI e Aleatório (gatilho).
+> Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena, Modo automático, Modo seguro, Notas MIDI e Aleatório (gatilho).
 
 ### Janela Palco
 
@@ -276,6 +300,7 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.18** — **transições fluidas** (a cena antiga passa por nós e a nova nasce do centro por uma fronteira orgânica, com rasto de movimento; Simetria, efeitos da imagem e a Sequência automática deixaram de saltar); **Modo automático** com **Cena aleatória** e **Cena + look** (a cada N compassos, também com a DAW parada; respeita os cadeados); botões **🎲 Só a cena** e **🎲 Cena + look**; **ponto de partida de cada cena** usado pelo ↺ Repor, pelo duplo-clique e pelo aleatório.
 - **0.0.17** — **aleatório como ferramenta**: 🔒 cadeados em cada controlo (guardados no projeto; o aleatório e o Repor não lhes mexem), 🎲 e ↺ Repor em cada separador, botão ↺ Repor tudo, Desfazer também depois de um Repor; o aleatório só mexe nos controlos que se veem na cena e só conta como "novo" um look diferente à vista.
 - **0.0.16** — **revisão dos controlos**: todos passam a fazer efeito em todas as cenas (a Distorção ondula o espaço em todas as cenas; o Feedback passa a **Rasto**, um eco limpo do movimento; o Zoom e a Rotação funcionam na Astra e na imagem líquida; o Contraste, a Mistura e o Espelho funcionam nos efeitos 3D da imagem); **painel por separadores** (Cena · ✦ cena · Cor e luz · Câmara · Som · Efeitos · Sistema) com uma frase de ajuda por controlo, controlos sem efeito apagados com o motivo, e aviso nos visuais ao mexer num controlo.
 - **0.0.15** — cena nova **Astra** (voo por um campo de estrelas 3D com riscos de dispersão cromática, estrelas desfocadas, nebulosas e saltos ao hiperespaço; controlos Densidade, Dispersão e Velocidade); **Draco refeito** com 4 formas (Serpente, Espiral, Trança, Anel) e metamorfose entre elas, sozinho nos drops ou fixo no controlo Forma; o som é separado em **kick, percussão, hi-hats, melodia e efeitos** e cada cena (e a imagem) reage a cada um de forma diferente; **acabou o tremer** (sem zoom de feedback nas cenas 3D, graves/médios/agudos suavizados, pulsos com subida suave, flash mais discreto); secções DRACO e ASTRA no painel; 4 presets novos (Draco Espiral, Draco Ouroboros, Astra Hiperespaço, Astra Poeira de Estrelas). Projetos da 0.0.14 abrem iguais.

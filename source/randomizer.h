@@ -52,6 +52,9 @@ public:
 	// cena Imagem.
 	Look next (const Look& current, RandomMode mode, bool hasImage, const RandomOptions& options = RandomOptions ());
 
+	// 0.0.18: uma cena diferente da atual (a Imagem só se houver imagem)
+	int pickScene (int current, bool hasImage);
+
 	// Quantos looks já gerou (para mostrar "Aleatório #N")
 	uint32_t count () const { return generated; }
 

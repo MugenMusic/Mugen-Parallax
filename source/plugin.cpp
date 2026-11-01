@@ -1033,7 +1033,7 @@ int MugenVisualizer::uiResetLook (int group)
 			continue;
 		if (group == kGroupSceneOwn && paramSceneOwner (id) != scene)
 			continue;
-		const double def = paramSpec (id).defaultNorm;
+		const double def = sceneDefault (id, scene);   // 0.0.18: o ponto de partida da cena
 		if (std::fabs (current.valueOrDefault (id) - def) > 1.0e-9)
 			++changed;
 		next.values[i] = def;
@@ -1045,6 +1045,57 @@ int MugenVisualizer::uiResetLook (int group)
 	hasUndoLook = true;
 	uiApplyLook (next, true, group < 0 ? std::string ("Repor") : std::string ("Repor ") + kGroupNames[group]);
 	return changed;
+}
+
+void MugenVisualizer::uiRandomScene (bool withLook)
+{
+	const Look current = captureLook ();
+	const int scene = normToIndex (current.valueOrDefault (kParamScene), kNumScenes);
+	const int target = lockedParams[kParamScene] ? scene : randomizer.pickScene (scene, hasImage ());
+	Look base = current;
+	base.values[kParamScene] = indexToNorm (target, kNumScenes);
+	base.has[kParamScene] = true;
+	Look next = base;
+	if (withLook)
+	{
+		RandomOptions options;
+		options.locked = lockedParams;
+		next = randomizer.next (base, RandomMode::AllButScene, hasImage (), options);
+		next.values[kParamScene] = base.values[kParamScene];
+	}
+	undoLook = current;
+	hasUndoLook = true;
+	uiApplyLook (next, true, std::string ("Cena ") + kSceneNames[target]);
+}
+
+void MugenVisualizer::uiAutoSceneTick (bool running, double quarters, double barLength)
+{
+	const int bars = kAutoSceneBars[normToIndex (uiParam (kParamAutoScene), kNumAutoScene)];
+	const int mode = normToIndex (uiParam (kParamAutoMode), kNumAutoModes);
+	if (bars <= 0 || mode == kAutoSequence)
+	{
+		autoPrimed = false;
+		return;
+	}
+	if (barLength <= 0.0)
+		barLength = 4.0;
+	long block;
+	if (running)
+		block = static_cast<long> (std::floor (std::max (0.0, quarters) / (barLength * bars)));
+	else
+		block = static_cast<long> (std::floor (clockSeconds () / (bars * barLength * 0.5)));   // 120 BPM
+	// ao ligar, ao dar play ou ao parar: só começa a contar (nada de saltos)
+	if (!autoPrimed || running != autoRunning)
+	{
+		autoPrimed = true;
+		autoRunning = running;
+		autoBlock = block;
+		return;
+	}
+	if (block == autoBlock)
+		return;
+	autoBlock = block;
+	uiRandomScene (mode == kAutoRandomLook);
 }
 
 void MugenVisualizer::uiSetLocked (ParamId id, bool locked)

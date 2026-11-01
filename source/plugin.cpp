@@ -39,11 +39,13 @@ constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
 //  13 = 0.0.13 (4 cenas novas: Nagasaki, Gaia, Draco, Imagem 3D)
 //  14 = 0.0.14 (imagem líquida: 9 efeitos + 7 controlos próprios)
 //  15 = 0.0.15 (+ Astra no fim da lista; Draco com formas; 4 controlos novos)
+//  16 = 0.0.17 (cadeados do aleatório guardados no fim)
 // Projetos antigos são convertidos ao abrir.
-constexpr int32 kStateVersion = 15;
+constexpr int32 kStateVersion = 16;
 constexpr int32 kImageMagic = 0x4D474931; // 'MGI1'
 constexpr int32 kColorsMagic = 0x4D474331;   // 'MGC1'
 constexpr int32 kMemoriesMagic = 0x4D474D31; // 'MGM1'
+constexpr int32 kLocksMagic = 0x4D474C31;    // 'MGL1' (0.0.16: cadeados)
 constexpr int32 kMaxLookText = 64 * 1024;
 
 double nowSeconds ()
@@ -502,6 +504,24 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 			imageSeq.fetch_add (1, std::memory_order_release);
 	}
 
+	// Cadeados (a partir da versão 16). Um projeto antigo abre sem cadeados.
+	std::fill (std::begin (lockedParams), std::end (lockedParams), false);
+	if (version >= 16)
+	{
+		int32 lmagic = 0, lcount = 0;
+		if (s.readInt32 (lmagic) && lmagic == kLocksMagic && s.readInt32 (lcount) && lcount >= 0 && lcount <= 512)
+		{
+			for (int32 k = 0; k < lcount; ++k)
+			{
+				int32 id = -1;
+				if (!s.readInt32 (id))
+					break;
+				if (id >= 0 && id < static_cast<int32> (kNumParams))
+					lockedParams[id] = true;
+			}
+		}
+	}
+
 	// A memória guardada no projeto já está aplicada (os parâmetros são esses)
 	const int mem = normToIndex (audioParams[kParamMemory].load (), kNumMemoryItems);
 	processMemory.store (mem);
@@ -556,6 +576,12 @@ tresult PLUGIN_API MugenVisualizer::getState (IBStream* state)
 		if (!imageJpeg.empty ())
 			state->write (imageJpeg.data (), static_cast<int32> (imageJpeg.size ()), nullptr);
 	}
+
+	s.writeInt32 (kLocksMagic);
+	s.writeInt32 (uiLockedCount ());
+	for (int32 i = 0; i < static_cast<int32> (kNumParams); ++i)
+		if (lockedParams[i])
+			s.writeInt32 (i);
 	return kResultOk;
 }
 
@@ -980,13 +1006,69 @@ void MugenVisualizer::handleMidiEvents (IEventList* events)
 //==============================================================================
 //  ALEATÓRIO
 //==============================================================================
-void MugenVisualizer::uiRandomize (RandomMode mode)
+void MugenVisualizer::uiRandomize (RandomMode mode, int group)
 {
 	const Look current = captureLook ();
-	const Look next = randomizer.next (current, mode, hasImage ());
+	RandomOptions options;
+	options.locked = lockedParams;
+	options.group = group;
+	const Look next = randomizer.next (current, mode, hasImage (), options);
 	undoLook = current;
 	hasUndoLook = true;
 	uiApplyLook (next, true, next.name);
+}
+
+int MugenVisualizer::uiResetLook (int group)
+{
+	const Look current = captureLook ();
+	Look next = current;
+	const int scene = normToIndex (current.valueOrDefault (kParamScene), kNumScenes);
+	int changed = 0;
+	for (int i = 0; i < static_cast<int> (kNumParams); ++i)
+	{
+		const ParamId id = static_cast<ParamId> (i);
+		if (!paramInLook (id) || id == kParamScene || lockedParams[i])
+			continue;
+		if (group >= 0 && paramGroup (id) != group)
+			continue;
+		if (group == kGroupSceneOwn && paramSceneOwner (id) != scene)
+			continue;
+		const double def = paramSpec (id).defaultNorm;
+		if (std::fabs (current.valueOrDefault (id) - def) > 1.0e-9)
+			++changed;
+		next.values[i] = def;
+		next.has[i] = true;
+	}
+	if (changed == 0)
+		return 0;
+	undoLook = current;
+	hasUndoLook = true;
+	uiApplyLook (next, true, group < 0 ? std::string ("Repor") : std::string ("Repor ") + kGroupNames[group]);
+	return changed;
+}
+
+void MugenVisualizer::uiSetLocked (ParamId id, bool locked)
+{
+	if (id >= kNumParams || lockedParams[id] == locked)
+		return;
+	lockedParams[id] = locked;
+	markDirty ();
+}
+
+int MugenVisualizer::uiLockedCount () const
+{
+	int n = 0;
+	for (bool b : lockedParams)
+		n += b ? 1 : 0;
+	return n;
+}
+
+void MugenVisualizer::uiClearLocks ()
+{
+	if (uiLockedCount () == 0)
+		return;
+	std::fill (std::begin (lockedParams), std::end (lockedParams), false);
+	markDirty ();
 }
 
 void MugenVisualizer::uiUndoRandom ()

@@ -135,10 +135,23 @@ public:
 	void imageSize (int& w, int& h) const;
 
 	// ---- Aleatório (botão 🎲 e gatilho automatizável) ------------------------
-	void uiRandomize (RandomMode mode);
+	// 'group' só conta com RandomMode::Group (o separador do painel)
+	void uiRandomize (RandomMode mode, int group = -1);
 	bool canUndoRandom () const { return hasUndoLook; }
 	void uiUndoRandom ();
 	uint32_t randomCount () const { return randomizer.count (); }
+
+	// ---- 0.0.16: Repor e cadeados ---------------------------------------------
+	// Repor os valores originais: group = -1 → todos os controlos do look
+	// (menos a cena); senão só esse separador. Os controlos com cadeado ficam.
+	// Pode-se desfazer como o aleatório. Devolve quantos controlos mudaram.
+	int uiResetLook (int group);
+	// Cadeado: o aleatório (botão, separador, gatilho da DAW) e o Repor não mexem
+	// nesse controlo. Fica guardado no projeto.
+	bool uiIsLocked (ParamId id) const { return id < kNumParams && lockedParams[id]; }
+	void uiSetLocked (ParamId id, bool locked);
+	int uiLockedCount () const;
+	void uiClearLocks ();
 
 	// ---- Estado da janela do editor (só a UI usa; dura enquanto o plugin existir)
 	bool uiPanelVisible = false;  // painel de controlos à vista?
@@ -237,6 +250,7 @@ private:
 
 	// Aleatório (só thread principal, exceto os atómicos do gatilho)
 	Randomizer randomizer;
+	bool lockedParams[kNumParams] = {};   // 0.0.16: cadeados (só a thread da interface)
 	Look undoLook;
 	bool hasUndoLook = false;
 	std::atomic<uint32_t> randomTriggerSeq {0};

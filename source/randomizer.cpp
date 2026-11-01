@@ -40,6 +40,17 @@ uint32_t hsvToRgb (double h, double s, double v)
 } // namespace
 
 //------------------------------------------------------------------------------
+bool paramRelevant (ParamId id, const Look& look)
+{
+	const int owner = paramSceneOwner (id);
+	if (owner >= 0)
+		return owner == normToIndex (look.valueOrDefault (kParamScene), kNumScenes);
+	if (id == kParamLensAmount)
+		return normToIndex (look.valueOrDefault (kParamLens), kNumLenses) != 0;
+	return true;
+}
+
+//------------------------------------------------------------------------------
 bool randomModeTouches (RandomMode mode, ParamId id)
 {
 	if (!paramInLook (id))
@@ -66,6 +77,8 @@ bool randomModeTouches (RandomMode mode, ParamId id)
 			       id == kParamSymmetry || id == kParamFeedback || id == kParamBeatReact ||
 			       id == kParamImgSpeed || id == kParamImgScale || id == kParamImgDetail || id == kParamImgFlow ||
 			       id == kParamImgContrast || id == kParamImgMix || id == kParamImgMirror;
+		case RandomMode::Group:
+			return false;   // (decidido em next(), pelo separador)
 	}
 	return false;
 }
@@ -192,6 +205,9 @@ float Randomizer::distance (const Look& a, const Look& b)
 		const ParamId id = static_cast<ParamId> (i);
 		if (!paramInLook (id))
 			continue;
+		// 0.0.16: só conta o que se vê (senão um look "novo" podia ser igual à vista)
+		if (!paramRelevant (id, a) && !paramRelevant (id, b))
+			continue;
 		const double va = a.valueOrDefault (id);
 		const double vb = b.valueOrDefault (id);
 		const ParamSpec& spec = paramSpec (id);
@@ -214,8 +230,9 @@ float Randomizer::distance (const Look& a, const Look& b)
 }
 
 //------------------------------------------------------------------------------
-Look Randomizer::next (const Look& current, RandomMode mode, bool hasImage)
+Look Randomizer::next (const Look& current, RandomMode mode, bool hasImage, const RandomOptions& options)
 {
+	auto isLocked = [&] (int i) { return options.locked && options.locked[i]; };
 	Look best;
 	float bestScore = -1.f;
 
@@ -233,7 +250,11 @@ Look Randomizer::next (const Look& current, RandomMode mode, bool hasImage)
 				cand.values[i] = current.valueOrDefault (id);
 				cand.has[i] = true;
 			}
-			if (randomModeTouches (mode, id))
+			// a cena e a lente vêm antes no ciclo: já se sabe o que vai estar à vista
+			bool touch = mode == RandomMode::Group
+			                 ? (paramGroup (id) == options.group && id != kParamScene)
+			                 : randomModeTouches (mode, id);
+			if (touch && !isLocked (i) && (id == kParamScene || paramRelevant (id, cand)))
 				randomizeParam (cand, id, hasImage);
 		}
 		if (mode == RandomMode::Image)
@@ -246,8 +267,14 @@ Look Randomizer::next (const Look& current, RandomMode mode, bool hasImage)
 			cand.values[kParamWarp] = uni (0.1, 0.6);
 			cand.values[kParamSymmetry] = indexToNorm (uni (0, 1) < 0.85 ? 0 : 1 + pick (kNumSymmetries - 1), kNumSymmetries);
 		}
-		const bool colorsAllowed = mode == RandomMode::All || mode == RandomMode::AllButScene ||
-		                           mode == RandomMode::SceneColors || mode == RandomMode::Image;
+		// cadeados: o que tem cadeado fica exatamente como estava
+		for (int i = 0; i < static_cast<int> (kNumParams); ++i)
+			if (isLocked (i))
+				cand.values[i] = current.valueOrDefault (static_cast<ParamId> (i));
+		const bool colorsAllowed = (mode == RandomMode::All || mode == RandomMode::AllButScene ||
+		                            mode == RandomMode::SceneColors || mode == RandomMode::Image ||
+		                            (mode == RandomMode::Group && options.group == kGroupColor)) &&
+		                           !isLocked (kParamPalette);
 		if (colorsAllowed && normToIndex (cand.values[kParamPalette], kNumPalettes) == kPaletteCustom)
 			randomColors (cand);
 		else if (!cand.hasColors && current.hasColors)

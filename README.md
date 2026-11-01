@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.16** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.17** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -124,7 +124,11 @@ No **Palco** funcionam também ← → e D (F continua a ser ecrã inteiro).
 O botão **🎲** (ao lado de "Abrir Palco") cria um look novo, **nunca repetido** (o plugin lembra-se dos últimos 1024 e rejeita os parecidos), com a **Transição** escolhida.
 
 - **Clique**: muda tudo. **Alt + clique**: muda tudo menos a cena.
-- **Botão direito**: escolher só *Cena e cores*, só *Movimento* (feedback, zoom, rotação, distorção) ou só *Efeitos* (glitch, lente, grão, simetria, tratamento da imagem) — e **Desfazer aleatório** para voltar ao look anterior.
+- **Botão direito**: escolher só *Cena e cores*, só *Movimento* (rasto, zoom, rotação, distorção, formas) ou só *Efeitos* (glitch, lente, grão, simetria, inclinação) — e **Desfazer** (volta ao look anterior, também depois de um Repor), **↺ Repor tudo** e **🔓 Tirar todos os cadeados**.
+- **🔒 Cadeados** (0.0.17): cada controlo tem um cadeado pequeno ao lado do nome. Com o cadeado fechado, **nem o aleatório nem o Repor mexem nesse controlo** — por exemplo, fecha a Paleta e o Zoom e carrega no 🎲 as vezes que quiseres: muda tudo o resto. Os cadeados ficam guardados no projeto (também valem para o gatilho Aleatório da DAW).
+- **🎲 por separador** (0.0.17): em cada separador do painel (Cor e luz, Câmara, Som, Efeitos e o da cena) há um **🎲** que só mexe nesse separador — "quero outra câmara mas as mesmas cores".
+- **↺ Repor** (0.0.17): o botão **↺** ao lado do 🎲 põe todos os controlos nos valores originais (menos a cena e os que têm cadeado); o **↺ Repor** de cada separador só repõe esse separador. Desfaz-se com o botão direito do 🎲 → Desfazer.
+- O aleatório só mexe no que se vê: os controlos de outras cenas (ex.: a Forma do Draco quando estás na Astra) ficam como estão, e um look só conta como "novo" se for diferente à vista.
 - Os valores não são ruído puro: o glitch sai quase sempre baixo, às vezes médio e raramente forte; o brilho nunca fica escuro demais; as paletas Personalizadas geradas são harmoniosas (análogas, complementares, tríades…). Com uma imagem carregada, a cena Imagem também pode sair.
 - **🎲 Imagem**: quando há uma imagem importada aparece um botão **🎲 Imagem** no canto inferior direito dos visuais (também no menu Imagem e no botão direito do 🎲). Muda **só o que diz respeito à imagem** — tratamento, Tingir, zoom, rotação, distorção, matiz, paleta, lente, grão, glitch, simetria e feedback — e fica sempre na cena Imagem. Também nunca repete.
 - **Na DAW**: o parâmetro **Aleatório (gatilho)** gera um look novo cada vez que passa de Off para On — desenha "piscadelas" na automação para mudar de look ao ritmo da música.
@@ -272,6 +276,7 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.17** — **aleatório como ferramenta**: 🔒 cadeados em cada controlo (guardados no projeto; o aleatório e o Repor não lhes mexem), 🎲 e ↺ Repor em cada separador, botão ↺ Repor tudo, Desfazer também depois de um Repor; o aleatório só mexe nos controlos que se veem na cena e só conta como "novo" um look diferente à vista.
 - **0.0.16** — **revisão dos controlos**: todos passam a fazer efeito em todas as cenas (a Distorção ondula o espaço em todas as cenas; o Feedback passa a **Rasto**, um eco limpo do movimento; o Zoom e a Rotação funcionam na Astra e na imagem líquida; o Contraste, a Mistura e o Espelho funcionam nos efeitos 3D da imagem); **painel por separadores** (Cena · ✦ cena · Cor e luz · Câmara · Som · Efeitos · Sistema) com uma frase de ajuda por controlo, controlos sem efeito apagados com o motivo, e aviso nos visuais ao mexer num controlo.
 - **0.0.15** — cena nova **Astra** (voo por um campo de estrelas 3D com riscos de dispersão cromática, estrelas desfocadas, nebulosas e saltos ao hiperespaço; controlos Densidade, Dispersão e Velocidade); **Draco refeito** com 4 formas (Serpente, Espiral, Trança, Anel) e metamorfose entre elas, sozinho nos drops ou fixo no controlo Forma; o som é separado em **kick, percussão, hi-hats, melodia e efeitos** e cada cena (e a imagem) reage a cada um de forma diferente; **acabou o tremer** (sem zoom de feedback nas cenas 3D, graves/médios/agudos suavizados, pulsos com subida suave, flash mais discreto); secções DRACO e ASTRA no painel; 4 presets novos (Draco Espiral, Draco Ouroboros, Astra Hiperespaço, Astra Poeira de Estrelas). Projetos da 0.0.14 abrem iguais.
 - **0.0.14** — **imagem líquida**: 5 efeitos novos (Mármore, Arrasto, Derreter, Redemoinho, Cromado) + os 3D (Relevo 3D, Janela, Túnel, Esfera); 7 controlos próprios (Velocidade, Escala, Detalhe, Fluidez, Contraste, Mistura, Espelho) numa secção **IMAGEM** do painel que só aparece nesta cena, com Colar/Limpar/🎲; 3 presets novos. Projetos da 0.0.13 abrem com o mesmo efeito (Blocos → Relevo 3D, Tecido → Mármore).

@@ -27,9 +27,21 @@ enum class RandomMode
 	SceneColors,  // cena, paleta, matiz e cores
 	Motion,       // feedback, zoom, rotação, distorção, suavidade, reação ao beat
 	Effects,      // glitch, lente, grão, simetria, tratamento da imagem
-	Image         // só a imagem importada: tratamento, tingir, zoom, rotação,
+	Image,        // só a imagem importada: tratamento, tingir, zoom, rotação,
 	              // distorção, matiz, paleta, lente, grão, glitch, simetria, feedback
+	Group         // 0.0.16: só um separador do painel (RandomOptions::group)
 };
+
+// 0.0.16: opções do aleatório
+struct RandomOptions
+{
+	const bool* locked = nullptr;  // [kNumParams]: controlos com cadeado (nunca mudam)
+	int group = -1;                // para RandomMode::Group: o separador (ParamGroup)
+};
+
+// Um controlo "conta" neste look? (os controlos de outras cenas, ou a
+// intensidade da lente sem lente, não se veem)
+bool paramRelevant (ParamId id, const Look& look);
 
 class Randomizer
 {
@@ -38,7 +50,7 @@ public:
 
 	// Gera um look novo a partir do atual. 'hasImage' permite escolher a
 	// cena Imagem.
-	Look next (const Look& current, RandomMode mode, bool hasImage);
+	Look next (const Look& current, RandomMode mode, bool hasImage, const RandomOptions& options = RandomOptions ());
 
 	// Quantos looks já gerou (para mostrar "Aleatório #N")
 	uint32_t count () const { return generated; }

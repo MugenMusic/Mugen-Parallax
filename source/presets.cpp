@@ -18,8 +18,9 @@ const char* const kHeader = "MugenVisualizer-Preset";
 // 1 = até à 0.0.8 (lista antiga de 18 cenas)
 // 2 = 0.0.9 a 0.0.11 (13 → 14 → 17 cenas; os números nunca mudaram de sentido)
 // 3 = 0.0.12 (15 cenas: saíram Réptil e Medusa)
+// 4 = 0.0.13 (4 cenas novas: Nagasaki, Gaia, Draco, Imagem; 6 efeitos de imagem 3D)
 // Ficheiros antigos são convertidos ao abrir.
-constexpr int kFormatVersion = 3;
+constexpr int kFormatVersion = 4;
 
 std::string trim (const std::string& s)
 {
@@ -49,15 +50,13 @@ bool parseHexColor (const std::string& v, uint32_t& out)
 
 //------------------------------------------------------------------------------
 // Presets de fábrica. Os valores das listas são o número da opção:
-//   scene:    0 Túnel 1 Nébula 2 Órbita 3 Maré 4 Vitral 5 Pólen 6 Sólidos 7 Yantra
-//             8 Áurea 9 Imagem 10 Metatron 11 Toro 12 Templo
-//             13 Mercúrio 14 Giroscópio
-//   bloom:    brilho difuso à volta das luzes (0..1)
-//   linestyle: 0 Clássico 1 Néon 2 Giz 3 Ouro 4 Tinta     tilt: 0..1 (inclinação 3D)
-//   palette:  0 Espectro 1 Mono 2 Neon 3 Térmico 4 Personalizada
-//   symmetry: 0 Off 1 "2" 2 "3" 3 "4" 4 "5" 5 "6" 6 "8" 7 "12"
-//   lens:     0 Nenhuma 1 Película 2 Fuga de luz 3 Bokeh 4 Dupla exposição 5 Reflexo
-// Zoom e Rotação: 0.5 = parado; acima de 0.5 = para dentro / sentido horário.
+//   scene:     0 Nagasaki 1 Gaia 2 Draco 3 Imagem
+//   imagemode: 0 Relevo 3D 1 Janela 2 Blocos 3 Tecido 4 Túnel 5 Esfera
+//   palette:   0 Espectro 1 Mono 2 Neon 3 Térmico 4 Personalizada
+//   symmetry:  0 Off 1 "2" 2 "3" 3 "4" 4 "5" 5 "6" 6 "8" 7 "12"
+//   lens:      0 Nenhuma 1 Película 2 Fuga de luz 3 Bokeh 4 Dupla exposição 5 Reflexo
+//   bloom:     brilho difuso (0..1)     tilt: ângulo da câmara (0.25 = normal)
+// Zoom e Rotação: 0.5 = parado/normal.
 //------------------------------------------------------------------------------
 struct FactoryEntry
 {
@@ -66,65 +65,38 @@ struct FactoryEntry
 };
 
 const FactoryEntry kFactory[] = {
-	{ "Túnel Âmbar",
-	  "scene=0\npalette=3\nsymmetry=5\nsmoothing=0.40\nfeedback=0.82\nzoom=0.70\nrotation=0.58\n"
-	  "warp=0.20\nglitch=0.10\nbeat=0.65\nhue=0.00\nbrightness=0.58\nlens=1\nlensamount=0.60\ngrain=0.25\n" },
-	{ "Nébula Lenta",
-	  "scene=1\npalette=1\nsymmetry=0\nsmoothing=0.80\nfeedback=0.90\nzoom=0.55\nrotation=0.53\n"
-	  "warp=0.60\nglitch=0.00\nbeat=0.40\nhue=0.62\nbrightness=0.62\nlens=2\nlensamount=0.50\ngrain=0.30\n" },
-	{ "Vitral Sagrado",
-	  "scene=4\npalette=0\nsymmetry=6\nsmoothing=0.45\nfeedback=0.45\nzoom=0.56\nrotation=0.52\n"
-	  "warp=0.15\nglitch=0.00\nbeat=0.60\nhue=0.10\nbrightness=0.62\nlens=4\nlensamount=0.50\ngrain=0.10\n" },
-	{ "Maré de Néon",
-	  "scene=3\npalette=2\nsymmetry=0\nsmoothing=0.55\nfeedback=0.40\nzoom=0.50\nrotation=0.50\n"
-	  "warp=0.10\nglitch=0.05\nbeat=0.75\nhue=0.80\nbrightness=0.65\nlens=3\nlensamount=0.35\ngrain=0.00\n" },
-	{ "Órbita Glitch",
-	  "scene=2\npalette=2\nsymmetry=3\nsmoothing=0.25\nfeedback=0.65\nzoom=0.66\nrotation=0.62\n"
-	  "warp=0.25\nglitch=0.70\nbeat=0.90\nhue=0.00\nbrightness=0.60\nlens=0\nlensamount=0.50\ngrain=0.15\n" },
-	{ "Jardim Mugen",
-	  "scene=1\npalette=4\nsymmetry=4\nsmoothing=0.60\nfeedback=0.78\nzoom=0.60\nrotation=0.55\n"
-	  "warp=0.45\nglitch=0.00\nbeat=0.55\nhue=0.00\nbrightness=0.60\nlens=2\nlensamount=0.40\ngrain=0.20\n"
-	  "color1=#1E3B1A\ncolor2=#6FAF3B\ncolor3=#F2C14E\ncolor4=#F7EDD8\n" },
-	{ "Pólen Dourado",
-	  "scene=5\npalette=3\nsymmetry=0\nsmoothing=0.55\nfeedback=0.86\nzoom=0.54\nrotation=0.52\n"
-	  "warp=0.40\nglitch=0.00\nbeat=0.60\nhue=0.05\nbrightness=0.60\nlens=3\nlensamount=0.40\ngrain=0.15\n" },
-	{ "Sólidos em Órbita",
-	  "scene=6\npalette=2\nsymmetry=0\nsmoothing=0.40\nfeedback=0.72\nzoom=0.55\nrotation=0.50\n"
-	  "warp=0.10\nglitch=0.10\nbeat=0.75\nhue=0.55\nbrightness=0.62\nlens=4\nlensamount=0.35\ngrain=0.05\n" },
-	{ "Yantra Dourado",
-	  "scene=7\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.50\nzoom=0.51\nrotation=0.50\n"
-	  "warp=0.05\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.62\nlens=2\nlensamount=0.35\ngrain=0.25\n"
-	  "color1=#2B0505\ncolor2=#B3261E\ncolor3=#F2A93B\ncolor4=#FFE9A8\n" },
-	{ "Girassol Áureo",
-	  "scene=8\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.55\nzoom=0.52\nrotation=0.52\n"
-	  "warp=0.10\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.60\nlens=3\nlensamount=0.30\ngrain=0.15\n"
-	  "color1=#2E1B05\ncolor2=#7A5A12\ncolor3=#F5C518\ncolor4=#8DBE4A\n" },
-	{ "Metatron Vivo",
-	  "scene=10\npalette=2\nsymmetry=0\nsmoothing=0.45\nfeedback=0.60\nzoom=0.52\nrotation=0.50\n"
-	  "warp=0.05\nglitch=0.05\nbeat=0.70\nhue=0.60\nbrightness=0.62\nlens=1\nlensamount=0.30\ngrain=0.15\n" },
-	{ "Toro de Luz",
-	  "scene=11\npalette=0\nsymmetry=0\nsmoothing=0.50\nfeedback=0.80\nzoom=0.55\nrotation=0.52\n"
-	  "warp=0.15\nglitch=0.00\nbeat=0.70\nhue=0.15\nbrightness=0.60\nlens=3\nlensamount=0.30\ngrain=0.10\n" },
-	{ "Templo Infinito",
-	  "scene=12\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.45\nzoom=0.55\nrotation=0.52\n"
-	  "warp=0.05\nglitch=0.00\nbeat=0.70\nhue=0.00\nbrightness=0.62\nlens=1\nlensamount=0.30\ngrain=0.15\n"
-	  "color1=#05060F\ncolor2=#2E3A8C\ncolor3=#E6A23C\ncolor4=#FFF3D9\n" },
-	{ "Medalha de Ouro",
-	  "scene=10\npalette=4\nsymmetry=0\nsmoothing=0.45\nfeedback=0.55\nzoom=0.52\nrotation=0.50\n"
-	  "warp=0.00\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.62\nlens=1\nlensamount=0.25\ngrain=0.20\n"
-	  "linestyle=3\ntilt=0.35\ncolor1=#120A02\ncolor2=#6B4510\ncolor3=#E3B04B\ncolor4=#FFF0C2\n" },
-	{ "Quadro de Giz",
-	  "scene=8\npalette=1\nsymmetry=0\nsmoothing=0.45\nfeedback=0.70\nzoom=0.51\nrotation=0.50\n"
-	  "warp=0.00\nglitch=0.00\nbeat=0.60\nhue=0.55\nbrightness=0.60\nlens=0\nlensamount=0.30\ngrain=0.30\n"
-	  "linestyle=2\ntilt=0.0\n" },
-	{ "Mercúrio Líquido",
-	  "scene=13\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.20\nzoom=0.52\nrotation=0.53\n"
-	  "warp=0.00\nglitch=0.00\nbeat=0.70\nhue=0.00\nbrightness=0.60\nlens=0\nlensamount=0.30\ngrain=0.06\n"
-	  "tilt=0.25\nbloom=0.55\ncolor1=#05060A\ncolor2=#2B3550\ncolor3=#C9D3E6\ncolor4=#7FE3FF\n" },
-	{ "Giroscópio de Ouro",
-	  "scene=14\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.25\nzoom=0.50\nrotation=0.52\n"
-	  "warp=0.00\nglitch=0.00\nbeat=0.70\nhue=0.00\nbrightness=0.60\nlens=1\nlensamount=0.25\ngrain=0.10\n"
-	  "tilt=0.30\nbloom=0.65\ncolor1=#070503\ncolor2=#3A2410\ncolor3=#E8B04A\ncolor4=#FFD9A0\n" },
+	{ "Nagasaki ao Anoitecer",
+	  "scene=0\npalette=4\nsymmetry=0\nsmoothing=0.55\nfeedback=0.20\nzoom=0.50\nrotation=0.50\n"
+	  "warp=0.00\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.60\nlens=1\nlensamount=0.25\ngrain=0.12\n"
+	  "tilt=0.25\nbloom=0.60\ncolor1=#0A0812\ncolor2=#3A1B3F\ncolor3=#F2A65A\ncolor4=#FFD08A\n" },
+	{ "Nagasaki Néon",
+	  "scene=0\npalette=2\nsymmetry=0\nsmoothing=0.45\nfeedback=0.25\nzoom=0.55\nrotation=0.52\n"
+	  "warp=0.00\nglitch=0.05\nbeat=0.80\nhue=0.00\nbrightness=0.62\nlens=3\nlensamount=0.25\ngrain=0.05\n"
+	  "tilt=0.22\nbloom=0.75\n" },
+	{ "Gaia Viva",
+	  "scene=1\npalette=4\nsymmetry=0\nsmoothing=0.55\nfeedback=0.20\nzoom=0.50\nrotation=0.50\n"
+	  "warp=0.00\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.60\nlens=0\nlensamount=0.30\ngrain=0.06\n"
+	  "tilt=0.25\nbloom=0.55\ncolor1=#02040A\ncolor2=#0D3B66\ncolor3=#4FD1C5\ncolor4=#B8FF6A\n" },
+	{ "Gaia Aurora",
+	  "scene=1\npalette=2\nsymmetry=0\nsmoothing=0.50\nfeedback=0.25\nzoom=0.62\nrotation=0.55\n"
+	  "warp=0.00\nglitch=0.00\nbeat=0.75\nhue=0.30\nbrightness=0.62\nlens=2\nlensamount=0.30\ngrain=0.08\n"
+	  "tilt=0.45\nbloom=0.75\n" },
+	{ "Draco Síntese",
+	  "scene=2\npalette=4\nsymmetry=0\nsmoothing=0.40\nfeedback=0.30\nzoom=0.50\nrotation=0.50\n"
+	  "warp=0.00\nglitch=0.08\nbeat=0.80\nhue=0.00\nbrightness=0.62\nlens=0\nlensamount=0.30\ngrain=0.05\n"
+	  "tilt=0.25\nbloom=0.70\ncolor1=#020205\ncolor2=#14163A\ncolor3=#00E5FF\ncolor4=#FF2E88\n" },
+	{ "Draco Rubro",
+	  "scene=2\npalette=3\nsymmetry=0\nsmoothing=0.45\nfeedback=0.30\nzoom=0.58\nrotation=0.56\n"
+	  "warp=0.00\nglitch=0.03\nbeat=0.80\nhue=0.00\nbrightness=0.60\nlens=1\nlensamount=0.30\ngrain=0.10\n"
+	  "tilt=0.35\nbloom=0.65\n" },
+	{ "Imagem em Relevo",
+	  "scene=3\nimagemode=0\nimagetint=0.0\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.20\nzoom=0.50\n"
+	  "rotation=0.50\nwarp=0.35\nglitch=0.00\nbeat=0.60\nhue=0.00\nbrightness=0.60\nlens=0\nlensamount=0.30\n"
+	  "grain=0.05\ntilt=0.25\nbloom=0.45\n" },
+	{ "Imagem Planeta",
+	  "scene=3\nimagemode=5\nimagetint=0.0\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.20\nzoom=0.50\n"
+	  "rotation=0.52\nwarp=0.30\nglitch=0.00\nbeat=0.60\nhue=0.00\nbrightness=0.60\nlens=3\nlensamount=0.20\n"
+	  "grain=0.05\ntilt=0.30\nbloom=0.60\n" },
 };
 
 constexpr int kNumFactory = static_cast<int> (sizeof (kFactory) / sizeof (kFactory[0]));
@@ -243,8 +215,12 @@ bool parseLook (const std::string& text, Look& out)
 			{
 				int index = static_cast<int> (std::lround (v));
 				// ficheiros antigos: número da cena na lista dessa época
-				if (id == kParamScene && formatVersion < 3)
-					index = convertScene (index, formatVersion < 2 ? SceneList::V008 : SceneList::V011);
+				if (id == kParamScene && formatVersion < 4)
+					index = convertScene (index, formatVersion < 2 ? SceneList::V008
+					                                               : (formatVersion < 3 ? SceneList::V011 : SceneList::V012));
+				// efeitos de imagem antigos (2D) → Relevo 3D
+				if (id == kParamImageMode && formatVersion < 4)
+					index = 0;
 				look.values[i] = indexToNorm (index, spec.numItems);
 			}
 			else if (spec.kind == ParamKind::Toggle)

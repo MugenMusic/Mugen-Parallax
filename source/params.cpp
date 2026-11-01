@@ -12,9 +12,7 @@
 namespace Mugen {
 
 const char* const kSceneNames[kNumScenes] = {
-	"Túnel", "Nébula", "Órbita", "Maré", "Vitral", "Pólen",
-	"Sólidos", "Yantra", "Áurea", "Imagem", "Metatron", "Toro", "Templo",
-	"Mercúrio", "Giroscópio"
+	"Nagasaki", "Gaia", "Draco", "Imagem"
 };
 
 const char* const kPerformanceNames[kNumPerformance] = { "Eco", "Equilibrado", "Máximo" };
@@ -44,7 +42,8 @@ SceneList sceneListForState (int stateVersion)
 	if (stateVersion < 9) return SceneList::V008;
 	if (stateVersion < 10) return SceneList::V009;
 	if (stateVersion < 11) return SceneList::V010;
-	return SceneList::V011;
+	if (stateVersion < 12) return SceneList::V011;
+	return SceneList::V012;
 }
 
 int sceneListCount (SceneList list)
@@ -55,22 +54,19 @@ int sceneListCount (SceneList list)
 		case SceneList::V009: return 13;
 		case SceneList::V010: return 14;
 		case SceneList::V011: return 17;
+		case SceneList::V012: return 15;
 	}
 	return kNumScenes;
 }
 
-// As cenas 0..12 da 0.0.9 continuam iguais. Réptil → Templo (também 3D),
-// Medusa → Nébula (orgânica, a flutuar).
-int convertScene (int oldIndex, SceneList list)
+// Cada lista antiga → lista da 0.0.12 → uma das cenas novas, pelo "espírito":
+//   água, vidro e geometria sagrada → Nagasaki · natureza e nuvens → Gaia ·
+//   túneis, metal e máquinas → Draco · Imagem → Imagem
+static int sceneToV012 (int oldIndex, SceneList list)
 {
-	const int n = sceneListCount (list);
-	if (oldIndex < 0)
-		oldIndex = 0;
-	if (oldIndex >= n)
-		oldIndex = n - 1;
 	switch (list)
 	{
-		case SceneList::V008: return legacySceneToCurrent (oldIndex);
+		case SceneList::V008: return legacySceneToCurrent (oldIndex);   // (a 0.0.12 manteve 0..12)
 		case SceneList::V009: return oldIndex;
 		case SceneList::V010: return oldIndex == 13 ? 12 : oldIndex;
 		case SceneList::V011:
@@ -78,8 +74,22 @@ int convertScene (int oldIndex, SceneList list)
 			static const int kMap[17] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 14, 1 };
 			return kMap[oldIndex];
 		}
+		case SceneList::V012: return oldIndex;
 	}
-	return std::clamp (oldIndex, 0, kNumScenes - 1);
+	return 0;
+}
+
+int convertScene (int oldIndex, SceneList list)
+{
+	const int n = sceneListCount (list);
+	oldIndex = std::clamp (oldIndex, 0, n - 1);
+	// 0.0.12: 0 Túnel 1 Nébula 2 Órbita 3 Maré 4 Vitral 5 Pólen 6 Sólidos 7 Yantra
+	//         8 Áurea 9 Imagem 10 Metatron 11 Toro 12 Templo 13 Mercúrio 14 Giroscópio
+	static const int kToNew[15] = {
+		kSceneDraco, kSceneGaia, kSceneDraco, kSceneNagasaki, kSceneNagasaki, kSceneGaia, kSceneDraco,
+		kSceneNagasaki, kSceneGaia, kSceneImage, kSceneDraco, kSceneDraco, kSceneDraco, kSceneDraco, kSceneDraco
+	};
+	return kToNew[std::clamp (sceneToV012 (oldIndex, list), 0, 14)];
 }
 
 int legacySceneToCurrent (int oldIndex)
@@ -132,7 +142,7 @@ const char* const kMidiModeNames[kNumMidiModes] = {
 };
 
 const char* const kImageModeNames[kNumImageModes] = {
-	"Respirar", "Mosaico", "Relevo", "Pontilhismo", "Líquido", "Droste", "Estilhaços", "Caleidoscópio"
+	"Relevo 3D", "Janela", "Blocos", "Tecido", "Túnel", "Esfera"
 };
 
 const char* const kLineStyleNames[kNumLineStyles] = {
@@ -215,6 +225,7 @@ bool paramInLook (ParamId id)
 		case kParamMidiMode:
 		case kParamRandomTrigger:
 		case kParamPerformance:
+		case kParamLineStyle:     // (sem uso desde a 0.0.13: era da geometria sagrada)
 		case kNumParams:
 			return false;
 		default:

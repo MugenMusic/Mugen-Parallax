@@ -1,16 +1,16 @@
 // =============================================================================
-//  Mugen Visualizer — shaders Metal (GPU)
-//  Made by Mugen
+//  Mugen Visualizer — shaders Metal (GPU)                    Made by Mugen
 //
-//  Arquitetura inspirada em redes de nós tipo TouchDesigner, mas própria:
+//  0.0.13: um motor só de cenas 3D (raymarching, luz de estúdio, reflexos,
+//  sombras suaves, nevoeiro, profundidade):
+//     0 Nagasaki   lago japonês ao anoitecer, torii, lanternas, sakura
+//     1 Gaia       a Mãe Terra viva vista do espaço
+//     2 Draco      dragão biomecânico sintético num vazio de néon
+//     3 Imagem     a tua imagem com 6 efeitos 3D reais
 //
-//    [cena gerada pelo áudio] ──┐
-//                               ├─► FEEDBACK (zoom/rotação/distorção do frame
-//    [frame anterior] ──────────┘    anterior + rasto + deriva de cor)
-//                                         │
-//                                         ▼
-//                         POST (simetria/caleidoscópio, glitch RGB,
-//                               tonemap, vinheta) ──► ecrã
+//  Passo 1 (mv_feedback): desenha a cena numa textura HDR, com um pouco de
+//  rasto do frame anterior. Passo 2 (mv_post): simetria, glitch, lentes,
+//  bloom, tonemap de cinema (ACES), vinheta e grão.
 //
 //  Uniforms (buffer 0) — array de floats, índices partilhados com o .mm:
 //    0 tempo(s)        1 dt(s)          2 largura(px)    3 altura(px)
@@ -23,19 +23,12 @@
 //   28 pulso do acento 29 ângulo de rotação sincronizado 30 modo seguro 31 lente
 //   32 intensidade da lente 33 grão 34 contador de frames
 //   35 cena de destino 36 fusão de cenas 37 paleta de destino 38 fusão de paletas
-//   39 número de pontos do pincel (0 = ninguém a desenhar)
-//   40 proporção da imagem (largura/altura) 41 modo de imagem 42 há imagem (0/1)
-//   43 peso da cena Imagem (0..1, conta com a fusão de cenas) 44 ângulo da imagem
-//   45 zoom da imagem 46 Tingir 47 estilo do traço 48 inclinação (rad)
-//   49 calma do feedback (peso das cenas-objeto: Imagem e 3D) 50..53 livres
+//   39 número de pontos do pincel 40 proporção da imagem 41 efeito de imagem
+//   42 há imagem 43 peso da cena Imagem 44 ângulo da imagem 45 zoom da imagem
+//   46 Tingir 47 (livre) 48 inclinação 49 calma do feedback 50..53 livres
 //   54 bloom 55 desempenho (0 Eco · 1 Equilibrado · 2 Máximo)
-//  buffer 7 (feedback): 56 vértices dos Sólidos já projetados (x, y, profundidade, sólido)
-//  textura 1 (feedback): a imagem arrastada/colada
-//  buffer 1: 64 bandas   buffer 2: 256 pontos de onda   buffer 3: 64 picos
-//  buffer 4: 8 ondulações (x, y, nascimento, força) para a cena Maré
-//  buffer 5 (feedback) / buffer 1 (post): 4 cores da paleta Personalizada (float4)
-//  textura 1 (post): "fantasma" da Dupla exposição
-//  buffer 6 (feedback): até 64 pontos do pincel (x, y, idade s, pressão; pressão<0 = início de traço)
+//  buffers: 1 64 bandas · 2 forma de onda · 3 picos · 4 ondulações · 5 cores
+//           da paleta Personalizada · 6 pincel · 7 (livre)
 // =============================================================================
 #include <metal_stdlib>
 using namespace metal;
@@ -185,253 +178,13 @@ float glowLine (float d, float w)
     return exp (-x * x);
 }
 
-// ---------------------------------------------------------------------------
-//  Cenas (geram a "tinta nova" que entra no feedback em cada frame)
-// ---------------------------------------------------------------------------
-
-// 0 — Túnel: contorno espetral circular que o zoom transforma em túnel infinito
-float3 sceneTunnel (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float beat = U[11] * U[20];
-    float r = length (p);
-    float a = atan2 (p.y, p.x);
-    float ta = abs (a) / M_PI_F;
-    float s = specAt (S, ta);
-    float seed = U[27];
-    float lobes = 3.0 + fmod (seed, 5.0); // cada acento muda o número de "pétalas"
-    float rr = 0.10 + 0.05 * U[4] + 0.30 * s + 0.025 * sin (a * lobes + seed * 1.3) * (0.5 + s);
-    float line = glowLine (r - rr, 0.004 + 0.012 * U[5]);
-    float3 col = palette (C, U, ta * 0.8 + t * 0.03 + U[9] * 0.5, pal, hue) * line * (0.5 + 1.4 * s);
-
-    // onda de choque que sai do centro em cada acento forte
-    float acc = U[28];
-    col += palette (C, U, seed * 0.13, pal, hue) * glowLine (r - (0.08 + (1.0 - acc) * 0.7), 0.012) * acc * 1.5;
-
-    // núcleo que pisca com os beats
-    float core = exp (-r * r / (0.0015 + 0.02 * beat));
-    col += palette (C, U, t * 0.1 + 0.5, pal, hue) * core * beat * 1.6;
-    return col;
-}
-
-// 1 — Nébula: nuvens de ruído fractal que respiram com o volume
-float3 sceneNebula (float2 p, constant float* U, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float beat = U[11] * U[20];
-    float2 q = p * 2.2 + U[27] * float2 (1.37, -0.91); // acento: salta para outra zona da nuvem
-    float tt = t * 0.08 + U[25] * 0.15;
-    float2 warpv = float2 (fbm (q * 1.7 + tt), fbm (q * 1.7 - tt + 3.1));
-    float n = fbm (q + float2 (tt, -tt * 0.7) + 0.6 * warpv);
-    float thr = 0.60 - U[4] * 0.32 - beat * 0.08;
-    float m = smoothstep (thr, thr + 0.12, n);
-    float3 col = palette (C, U, n * 1.3 + U[9] * 0.6 + t * 0.02, pal, hue) * m * (0.15 + 0.8 * U[7] + 0.6 * U[6]);
-
-    // faíscas nos agudos
-    float sp = step (0.986 - U[8] * 0.02, hash21 (floor (q * 90.0) + floor (t * 24.0)));
-    col += float3 (sp * U[8] * 1.4);
-    return col;
-}
-
-// 2 — Órbita: barras espetrais em anel + partículas em órbita
-float3 sceneOrbit (float2 p, constant float* U, constant float* S, constant float* P, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float r = length (p);
-    float a = atan2 (p.y, p.x);
-    float a01 = (a + M_PI_F) / (2.0 * M_PI_F);
-    float bars = 32.0 + 8.0 * fmod (U[27], 4.0); // acento: muda o número de barras
-    float bi = floor (a01 * bars);
-    float bf = fract (a01 * bars);
-    float band = abs (bi / bars * 2.0 - 1.0);
-    float s = specAt (S, band);
-    float pk = specAt (P, band);
-
-    float inner = 0.17 + 0.04 * U[4];
-    float outer = inner + 0.03 + 0.30 * s;
-    float shape = smoothstep (0.0, 0.12, bf) * (1.0 - smoothstep (0.88, 1.0, bf));
-    float bar = step (inner, r) * step (r, outer) * shape;
-    float3 col = palette (C, U, bi / bars + t * 0.02, pal, hue) * bar * (0.3 + s);
-
-    // marca do pico
-    float pr = inner + 0.03 + 0.30 * pk;
-    col += palette (C, U, bi / bars + 0.5, pal, hue) * glowLine (r - pr, 0.003) * shape * 0.8;
-
-    // partículas
-    for (int i = 0; i < 10; ++i)
-    {
-        float fi = float (i);
-        float bs = specAt (S, fi / 10.0);
-        float dir = (fmod (fi, 2.0) < 1.0) ? 1.0 : -1.0;
-        float ang = t * (0.25 + 0.07 * fi) * dir + fi * 2.4 + U[25] * 0.3;
-        float rad = 0.32 + 0.12 * bs + 0.05 * sin (t * 0.7 + fi);
-        float2 c = rad * float2 (cos (ang), sin (ang));
-        float2 dv = p - c;
-        float dd = dot (dv, dv);
-        col += palette (C, U, fi / 10.0 + 0.3, pal, hue) * (0.0006 + 0.002 * bs) / (dd + 0.0004) * 0.1;
-    }
-    return col;
-}
-
-// 3 — Maré: superfície de água vista de cima; cada beat é uma pedra
-float tideHeight (float2 p, constant float* U, constant float4* R)
-{
-    float t = U[0];
-    float sw = 0.015 + 0.05 * U[6];
-    float h = sw * sin (dot (p, float2 (3.1, 1.7)) * 2.0 + t * 0.9);
-    h += sw * 0.7 * sin (dot (p, float2 (-2.3, 2.9)) * 2.0 - t * 1.1);
-    h += U[8] * 0.004 * vnoise (p * 40.0 + t * 3.0); // brilho fino nos agudos
-
-    for (int i = 0; i < 8; ++i)
-    {
-        float4 rp = R[i];
-        float age = t - rp.z;
-        if (rp.w <= 0.0 || age < 0.0 || age > 6.0)
-            continue;
-        float r = length (p - rp.xy);
-        float x = r - age * 0.35;                    // a frente da onda afasta-se
-        float env = exp (-x * x * 40.0) * exp (-age * 0.7) * rp.w;
-        h += sin (x * 60.0) * env * 0.05;
-    }
-    return h;
-}
-
-float3 sceneTide (float2 p, constant float* U, constant float4* R, int pal, float hue, constant float4* C)
-{
-    const float e = 0.002;
-    float h = tideHeight (p, U, R);
-    float hx = tideHeight (p + float2 (e, 0.0), U, R);
-    float hy = tideHeight (p + float2 (0.0, e), U, R);
-    float3 n = normalize (float3 (-(hx - h) / e, -(hy - h) / e, 1.0));
-
-    float3 L = normalize (float3 (0.4, 0.5, 0.8));
-    float spec = pow (max (dot (reflect (-L, n), float3 (0.0, 0.0, 1.0)), 0.0), 60.0);
-    float slope = 1.0 - n.z;
-
-    float3 deep = palette (C, U, 0.55 + h * 4.0 + U[9] * 0.3, pal, hue) * (0.04 + 0.2 * U[4]);
-    float3 crest = palette (C, U, 0.9 + slope * 2.0, pal, hue) * spec * (0.6 + 1.5 * U[8]);
-    float caustic = pow (abs (sin ((p.x + h * 8.0) * 40.0) * sin ((p.y - h * 8.0) * 40.0)), 8.0);
-    float3 col = deep + crest + palette (C, U, 0.3, pal, hue) * caustic * U[7] * 0.25 + slope * 0.6 * palette (C, U, 0.7, pal, hue);
-    return col * 0.8;
-}
-
-// 4 — Vitral: vidro colorido em células; cada célula acende com a sua frequência
-float3 sceneGlass (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float seed = U[27];
-    float scale = 4.0 + fmod (seed, 3.0) * 1.5; // acento: corta o vidro de outra maneira
-    float2 g = p * scale;
-    float2 ip = floor (g);
-    float2 fp = fract (g);
-
-    float d1 = 8.0;
-    float d2 = 8.0;
-    float2 bestId = float2 (0.0);
-    for (int j = -1; j <= 1; ++j)
-    {
-        for (int i = -1; i <= 1; ++i)
-        {
-            float2 o = float2 (float (i), float (j));
-            float2 id = ip + o;
-            float h1 = hash21 (id + seed * 7.13);
-            float h2 = hash21 (id * 1.7 + 3.1 + seed);
-            float2 pt = o + 0.5 + 0.38 * float2 (sin (t * 0.3 + h1 * 6.2831853), cos (t * 0.27 + h2 * 6.2831853)) - fp;
-            float d = dot (pt, pt);
-            if (d < d1)
-            {
-                d2 = d1;
-                d1 = d;
-                bestId = id;
-            }
-            else if (d < d2)
-            {
-                d2 = d;
-            }
-        }
-    }
-
-    float edge = sqrt (d2) - sqrt (d1);           // distância aproximada ao chumbo
-    float h = hash21 (bestId + seed * 7.13);
-    float s = specAt (S, h);                       // cada célula ouve uma banda
-    float lead = smoothstep (0.02, 0.07, edge);   // 0 = chumbo escuro
-    float glass = 0.15 + 1.1 * s + U[11] * U[20] * 0.4 * h;
-    float3 col = palette (C, U, h * 0.85 + U[9] * 0.2, pal, hue) * glass * lead;
-    col *= 0.85 + 0.3 * vnoise (g * 6.0 + h * 10.0); // textura do vidro
-    col *= 1.0 - 0.5 * sqrt (d1);                    // mais luz no centro de cada peça
-    return col * 0.8;
-}
-
 // Distância de um ponto a um segmento (pincel)
 float segDist (float2 p, float2 a, float2 b)
 {
     float2 pa = p - a;
     float2 ba = b - a;
-    float h = clamp (dot (pa, ba) / max (dot (ba, ba), 1.0e-6), 0.0, 1.0);
+    float h = clamp (dot (pa, ba) / max (dot (ba, ba), 1.0e-8), 0.0, 1.0);
     return length (pa - ba * h);
-}
-
-// Diferença de ângulos em -pi..pi
-float angleDiff (float a, float b)
-{
-    float d = a - b;
-    return d - 6.2831853 * floor ((d + M_PI_F) / 6.2831853);
-}
-
-// 5 — Pólen: milhares de grãos levados por um vento invisível; os médios
-//     juntam-nos em nuvens, os agudos fazem-nos cintilar, os beats sopram-nos.
-float3 scenePollen (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float mid = U[7];
-    float high = U[8];
-    float beat = U[11] * U[20];
-    float3 col = float3 (0.0);
-
-    // 3 nuvens que derivam devagar
-    float2 att[3];
-    for (int k = 0; k < 3; ++k)
-    {
-        float fk = float (k);
-        att[k] = float2 (sin (t * 0.11 + fk * 2.1 + U[27]), cos (t * 0.09 + fk * 1.7)) * float2 (0.55, 0.32);
-    }
-
-    for (int layer = 0; layer < 2; ++layer)
-    {
-        float fl = float (layer);
-        float scale = 9.0 + fl * 7.0;
-        float2 wind = float2 (t * (0.04 + 0.03 * fl) + U[25] * 0.05, sin (t * 0.1 + fl) * 0.05);
-        float2 q = (p + wind) * scale;
-        float2 cell = floor (q);
-        for (int j = -1; j <= 1; ++j)
-        {
-            for (int i = -1; i <= 1; ++i)
-            {
-                float2 id = cell + float2 (float (i), float (j));
-                float h = hash21 (id + fl * 17.0);
-                float h2 = hash21 (id * 1.3 + 5.0 + fl);
-                float2 pos = id + 0.5 + 0.35 * float2 (sin (t * (0.3 + h) + h * 6.28), cos (t * (0.27 + h2) + h2 * 6.28));
-                // puxar para a nuvem mais próxima (limitado a meia célula)
-                float2 world = pos / scale - wind;
-                float2 best = att[0];
-                for (int k = 1; k < 3; ++k)
-                    if (length (att[k] - world) < length (best - world))
-                        best = att[k];
-                float2 toward = best - world;
-                pos += normalize (toward + 1.0e-5) * min (length (toward) * scale, 0.45) * mid;
-                // sopro radial nos beats
-                pos += normalize (world + 1.0e-5) * beat * 0.35;
-
-                float d = length (q - pos);
-                float e = specAt (S, h);
-                float size = 0.05 + 0.08 * h + 0.12 * e;
-                float sparkle = 1.0 + high * 3.0 * step (0.85, hash21 (id + floor (t * 12.0)));
-                col += palette (C, U, h * 0.6 + fl * 0.3 + t * 0.01, pal, hue) *
-                       exp (-d * d / (size * size)) * (0.25 + e) * sparkle;
-            }
-        }
-    }
-    return col * 0.7;
 }
 
 // Traços desenhados com o rato / caneta (em qualquer cena)
@@ -453,691 +206,10 @@ float3 userInk (float2 p, float aspect, constant float* U, constant float4* K, c
             a = (K[i - 1].xy - 0.5) * float2 (aspect, 1.0);
         float w = (0.003 + 0.014 * pr) * (1.0 + U[6] * 0.8 + U[11] * 0.3);
         w *= 0.75 + 0.5 * vnoise (p * 60.0 + float (i));
-        float m = smoothstep (w, w * 0.3, segDist (p, a, b));
+        float m = 1.0 - smoothstep (w * 0.3, w, segDist (p, a, b));
         col = max (col, palette (C, U, k1.x * 0.5 + U[0] * 0.02, pal, hue) * m * 1.4);
     }
     return col;
-}
-
-
-// ===========================================================================
-//  ESTILO DO TRAÇO E PERSPETIVA (0.0.8) — usados por toda a geometria sagrada
-// ===========================================================================
-// Intensidade de uma linha a uma distância d, com espessura w, conforme o
-// controlo Traço (U[47]): 0 Clássico · 1 Néon · 2 Giz · 3 Ouro · 4 Tinta
-float lineI (float d, float w, constant float* U)
-{
-    int style = int (U[47] + 0.5);
-    float x = d / max (w, 1.0e-5);
-    float x2 = x * x;
-    if (style == 0) return exp (-x2);                                        // linha fina
-    if (style == 1) return exp (-x2) * 1.1 + 0.35 * exp (-x2 * 0.04) + 0.08 * exp (-x2 * 0.004); // núcleo + brilho
-    if (style == 2) return smoothstep (1.7, 0.5, x) * 0.95;                  // giz (grão no fim)
-    if (style == 3) return exp (-x2 * 0.5) * 1.1 + 0.3 * exp (-x2 * 0.02);   // ouro com halo
-    return smoothstep (2.3, 1.5, x) * 1.15;                                  // tinta: traço cheio
-}
-
-// Acabamento do estilo sobre a cor final da cena
-float3 styleFinish (float3 col, float2 p, constant float* U)
-{
-    int style = int (U[47] + 0.5);
-    if (style == 2) // Giz: grão de pó, ligeiramente sem cor
-    {
-        float g = hash21 (floor (p * 700.0) + floor (U[0] * 10.0) * 0.37);
-        float l = dot (col, float3 (0.2126, 0.7152, 0.0722));
-        col = mix (col, float3 (l), float3 (0.45)) * (0.35 + 0.95 * g);
-    }
-    else if (style == 3) // Ouro: tudo passa a metal dourado, com reflexos
-    {
-        float l = clamp (dot (col, float3 (0.2126, 0.7152, 0.0722)) * 1.4, 0.0, 2.0);
-        float3 gold = mix (float3 (0.30, 0.16, 0.03), float3 (1.0, 0.80, 0.40), float3 (clamp (l, 0.0, 1.0)));
-        gold += float3 (1.0, 0.95, 0.85) * max (l - 1.0, 0.0) * 0.8;
-        col = mix (col, gold * l, float3 (0.85));
-    }
-    return col;
-}
-
-// Inclinação 3D: o desenho passa a estar num plano inclinado para trás
-// (o topo afasta-se), visto em perspetiva. a = ângulo em radianos.
-float2 tiltPlane (float2 p, float a)
-{
-    if (a < 0.001)
-        return p;
-    const float f = 1.6;
-    float ca = cos (a);
-    float sa = sin (a);
-    float den = max (f * ca + p.y * sa, 0.05);
-    float Y = p.y * f / den;
-    float X = p.x * (f - Y * sa) / f;
-    return float2 (X, Y);
-}
-
-// ===========================================================================
-//  GEOMETRIA SAGRADA (0.0.6)
-// ===========================================================================
-
-// 6 — Sólidos (aprofundada na 0.0.7): dodecaedro ⊃ icosaedro ⊃ cubo ⊃
-//      estrela-tetraedro ⊃ estrela pequena em contra-rotação. Os vértices
-//      vêm já rodados e projetados do CPU (buffer 7); aqui só se desenham as
-//      96 arestas, um halo suave, os vértices e as esferas envolventes.
-// GERADO por script — 96 arestas (índices no buffer de vértices) e o sólido de cada uma
-constant int2 kSolidEdges[96] = {
-    int2 (0, 8), int2 (0, 9), int2 (0, 10), int2 (1, 9), int2 (1, 11), int2 (1, 13), int2 (2, 10), int2 (2, 12), int2 (2, 14), int2 (3, 12), int2 (3, 13), int2 (3, 17), int2 (4, 8), int2 (4, 15), int2 (4, 16), int2 (5, 11), int2 (5, 15), int2 (5, 19), int2 (6, 14), int2 (6, 16), int2 (6, 18), int2 (7, 17), int2 (7, 18), int2 (7, 19), int2 (8, 14), int2 (9, 15), int2 (10, 13), int2 (11, 17), int2 (12, 18), int2 (16, 19), int2 (20, 21), int2 (20, 22), int2 (20, 25), int2 (20, 26), int2 (20, 27), int2 (21, 22), int2 (21, 23), int2 (21, 27), int2 (21, 28), int2 (22, 24), int2 (22, 26), int2 (22, 28), int2 (23, 27), int2 (23, 28), int2 (23, 29), int2 (23, 31), int2 (24, 26), int2 (24, 28), int2 (24, 29), int2 (24, 30), int2 (25, 26), int2 (25, 27), int2 (25, 30), int2 (25, 31), int2 (26, 30), int2 (27, 31), int2 (28, 29), int2 (29, 30), int2 (29, 31), int2 (30, 31), int2 (32, 33), int2 (32, 34), int2 (32, 36), int2 (33, 35), int2 (33, 37), int2 (34, 35), int2 (34, 38), int2 (35, 39), int2 (36, 37), int2 (36, 38), int2 (37, 39), int2 (38, 39), int2 (40, 41), int2 (40, 42), int2 (40, 43), int2 (41, 42), int2 (41, 43), int2 (42, 43), int2 (44, 45), int2 (44, 46), int2 (44, 47), int2 (45, 46), int2 (45, 47), int2 (46, 47), int2 (48, 49), int2 (48, 50), int2 (48, 51), int2 (49, 50), int2 (49, 51), int2 (50, 51), int2 (52, 53), int2 (52, 54), int2 (52, 55), int2 (53, 54), int2 (53, 55), int2 (54, 55)
-};
-constant int kEdgeSolid[96] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 };
-
-float3 scenePlatonic (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C, constant float4* V)
-{
-    float t = U[0];
-    float w = 0.0020 + 0.0016 * U[4];
-    float3 col = float3 (0.0);
-    float beat = U[11] * U[20];
-
-    for (int i = 0; i < 96; ++i)
-    {
-        int2 e = kSolidEdges[i];
-        float4 a = V[e.x];
-        float4 b = V[e.y];
-        float2 ab = b.xy - a.xy;
-        float2 pa = p - a.xy;
-        float h = clamp (dot (pa, ab) / max (dot (ab, ab), 1.0e-6), 0.0, 1.0);
-        float d = length (pa - ab * h);
-        float depth = mix (a.z, b.z, h);
-        float fade = clamp (1.0 - (depth - 2.6) * 0.55, 0.3, 1.0);
-        float sid = float (kEdgeSolid[i]);
-        float es = specAt (S, 0.06 + 0.2 * sid);
-        // pulso de luz que corre ao longo da aresta em cada beat
-        float run = exp (-sq ((h - fract (t * 0.5 + float (i) * 0.137)) * 8.0)) * beat;
-        float3 tint = palette (C, U, 0.1 + sid * 0.2 + t * 0.01, pal, hue);
-        col += tint * lineI (d, w, U) * (0.3 + 1.1 * es + 1.2 * run) * fade;
-        col += tint * exp (-d * d / (w * w * 40.0)) * 0.025 * fade;   // halo
-    }
-    for (int i = 0; i < 56; ++i)
-    {
-        float2 dv = p - V[i].xy;
-        float fade = clamp (1.0 - (V[i].z - 2.6) * 0.55, 0.3, 1.0);
-        col += float3 (1.0) * exp (-dot (dv, dv) / (0.00002 + 0.00022 * U[8])) * (0.15 + U[8]) * fade;
-    }
-    // esferas envolventes (contornos)
-    float r = length (p);
-    col += palette (C, U, 0.9, pal, hue) * (lineI ((r - 0.47), w, U) * 0.4 + lineI ((r - 0.37), w, U) * 0.2) * (0.3 + U[4]);
-    return col * 0.75;
-}
-
-// 7 — Yantra (aprofundada na 0.0.7)
-//      9 triângulos entrelaçados que formam o mosaico de pequenos triângulos
-//      (cor alternada pela paridade), dois anéis de pétalas com nervuras,
-//      três círculos, quadrados exteriores com portas em T (bhupura) e raios
-//      que saem do ponto central em cada beat.
-float triOutline (float2 p, float2 c, float hw, float h, float up)
-{
-    float2 apex = c + float2 (0.0, up * h * 0.6667);
-    float2 b1 = c + float2 (-hw, -up * h * 0.3333);
-    float2 b2 = c + float2 (hw, -up * h * 0.3333);
-    return min (segDist (p, apex, b1), min (segDist (p, b1, b2), segDist (p, b2, apex)));
-}
-
-float triInside (float2 p, float2 c, float hw, float h, float up)
-{
-    float2 q = p - c;
-    float y = q.y * up;                     // triângulo sempre "para cima" neste espaço
-    float top = h * 0.6667;
-    float bot = -h * 0.3333;
-    if (y < bot || y > top)
-        return 0.0;
-    float halfW = hw * (top - y) / (top - bot);
-    return step (abs (q.x), halfW);
-}
-
-float boxSDF (float2 p, float2 b)
-{
-    float2 d = abs (p) - b;
-    return length (max (d, float2 (0.0))) + min (max (d.x, d.y), 0.0);
-}
-
-float bhupura (float2 q, float L, float g, float e)
-{
-    float d = boxSDF (q, float2 (L));
-    d = min (d, boxSDF (q - float2 (0.0, L), float2 (g, e)));
-    d = min (d, boxSDF (q + float2 (0.0, L), float2 (g, e)));
-    d = min (d, boxSDF (q - float2 (L, 0.0), float2 (e, g)));
-    d = min (d, boxSDF (q + float2 (L, 0.0), float2 (e, g)));
-    return abs (d);
-}
-
-float3 sceneYantra (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float seed = U[27];
-    float beat = U[11] * U[20];
-    float w = 0.0018 + 0.0022 * U[4];
-    float3 col = float3 (0.0);
-    float2 q = float2 (p.x, -p.y);
-    float r = length (q);
-    float a = atan2 (q.y, q.x);
-
-    // triângulos + mosaico
-    float count = 0.0;
-    for (int i = 0; i < 9; ++i)
-    {
-        float fi = float (i);
-        float up = (i < 4) ? 1.0 : -1.0;
-        float j = (i < 4) ? fi : fi - 4.0;
-        float e = specAt (S, (fi + 0.5) / 9.0);
-        float size = (0.085 + 0.04 * j + 0.015 * hash21 (float2 (fi, seed))) * (1.0 + 0.12 * e);
-        float oy = up * (0.012 * j - 0.02) + (hash21 (float2 (fi + 5.0, seed)) - 0.5) * 0.02;
-        float2 c = float2 (0.0, oy);
-        float hh = size * 1.7320508;
-        count += triInside (q, c, size, hh, up);
-        float d = triOutline (q, c, size, hh, up);
-        col += palette (C, U, 0.15 + fi * 0.08, pal, hue) * lineI (d, w, U) * (0.45 + 1.3 * e);
-    }
-    float parity = fmod (count, 2.0);
-    col += palette (C, U, 0.25 + count * 0.07 + U[9] * 0.2, pal, hue) * (count > 0.0 ? (0.03 + 0.1 * parity) : 0.0) * (0.6 + U[4]);
-
-    // anéis de pétalas com nervuras
-    float n1 = 8.0 + 4.0 * fmod (seed, 2.0);
-    float n2 = n1 * 2.0;
-    float open = 0.6 + 0.4 * U[7];
-    float a1 = a + t * 0.05;
-    float a2 = a - t * 0.04;
-    float r1 = 0.30 + 0.04 * open * pow (abs (cos (a1 * n1 * 0.5)), 0.6);
-    float r2 = 0.37 + 0.035 * open * pow (abs (cos (a2 * n2 * 0.5)), 0.6);
-    col += palette (C, U, 0.55, pal, hue) * lineI ((r - r1), w, U) * (0.5 + U[7]);
-    col += palette (C, U, 0.65, pal, hue) * lineI ((r - r2), w, U) * (0.4 + U[7]);
-    float vein1 = abs (sin (a1 * n1 * 0.5)) * r;
-    float vein2 = abs (sin (a2 * n2 * 0.5)) * r;
-    col += palette (C, U, 0.58, pal, hue) * lineI (vein1, (w * 0.6), U) * step (0.295, r) * step (r, r1) * 0.35;
-    col += palette (C, U, 0.68, pal, hue) * lineI (vein2, (w * 0.6), U) * step (0.41, r) * step (r, r2) * 0.3;
-    col += palette (C, U, 0.75, pal, hue) * (lineI ((r - 0.295), w, U) + lineI ((r - 0.41), w, U) + lineI ((r - 0.425), w, U)) * 0.5;
-
-    // bhupura: três quadrados com portas em T
-    for (int k = 0; k < 3; ++k)
-    {
-        float L = 0.445 + 0.016 * float (k);
-        float d = bhupura (q, L, 0.05 + 0.008 * float (k), 0.025);
-        col += palette (C, U, 0.88 + 0.03 * float (k), pal, hue) * lineI (d, w, U) * (0.3 + U[6] * 0.6);
-    }
-
-    // raios do bindu (só nos beats) e o bindu
-    float rays = pow (abs (cos (a * 8.0)), 40.0) * smoothstep (0.29, 0.02, r);
-    col += palette (C, U, 0.05, pal, hue) * rays * beat * 0.5;
-    col += palette (C, U, 0.05, pal, hue) * exp (-r * r / (0.00008 + 0.0015 * beat)) * (0.8 + 1.5 * beat);
-    return col * 0.8;
-}
-
-// 8 — Áurea (aprofundada na 0.0.7)
-//      * retângulo de ouro dividido em 12 quadrados de Fibonacci com os arcos
-//        que formam a espiral áurea verdadeira, a "respirar" devagar
-//      * sementes de girassol (ângulo de ouro 137,5°) por baixo
-//      * pentagrama (todas as proporções são φ) em contra-rotação
-float3 sceneGolden (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float beat = U[11] * U[20];
-    float w = 0.0018 + 0.0018 * U[4];
-    float3 col = float3 (0.0);
-    const float PHI = 1.6180340;
-
-    // --- sementes (filotaxia)
-    {
-        const float golden = 2.39996323;
-        float c = 0.017 * (1.0 + 0.05 * U[6]);
-        float2 q = rot2 (t * 0.03 + U[27] * 0.618) * p;
-        float r = length (q);
-        float u = (r / c) * (r / c);
-        int n0 = int (u);
-        int K = min (int (2.0 * sqrt (u)) + 3, 40);
-        float best = 1.0e9;
-        float bestN = 0.0;
-        for (int k = -40; k <= 40; ++k)
-        {
-            if (k < -K || k > K)
-                continue;
-            int n = n0 + k;
-            if (n < 1 || n > 900)
-                continue;
-            float fn = float (n);
-            float rn = c * sqrt (fn);
-            float an = fn * golden;
-            float d = length (q - rn * float2 (cos (an), sin (an)));
-            if (d < best)
-            {
-                best = d;
-                bestN = fn;
-            }
-        }
-        float rn = c * sqrt (max (bestN, 1.0));
-        float e = specAt (S, clamp (rn / 0.5, 0.0, 1.0));
-        float wave = exp (-sq (rn - (1.0 - beat) * 0.5) * 300.0) * beat;
-        float rad = c * (0.25 + 0.22 * e + 0.2 * wave) * (rn < 0.5 ? 1.0 : 0.0);
-        col += palette (C, U, bestN / 900.0 * 2.0 + t * 0.01, pal, hue) * smoothstep (rad, rad * 0.6, best) * (0.4 + e + wave) * 0.8;
-    }
-
-    // --- retângulo de ouro e espiral (12 quadrados de Fibonacci)
-    {
-        float breathe = 0.82 + 0.06 * sin (t * 0.15) + 0.04 * U[6];
-        // coordenadas do retângulo φ×1, com o "olho" da espiral no centro do ecrã
-        // (o olho fica em (1.17082, 0.27639) para esta ordem de quadrados)
-        float2 q = rot2 (-t * 0.02) * p / (breathe * 0.85) + float2 (1.1708204, 0.2763932);
-        float x = 0.0, y = 0.0, rw = PHI, rh = 1.0;
-        for (int i = 0; i < 12; ++i)
-        {
-            float m = min (rw, rh);
-            float2 sq0;    // canto inferior-esquerdo do quadrado
-            float2 cen;    // centro do arco
-            int dir = i % 4;
-            if (dir == 0)      { sq0 = float2 (x, y);            cen = float2 (x + m, y);          x += m; rw -= m; }
-            else if (dir == 1) { sq0 = float2 (x, y + rh - m);   cen = float2 (x, y + rh - m);     rh -= m; }
-            else if (dir == 2) { sq0 = float2 (x + rw - m, y);   cen = float2 (x + rw - m, y + m); rw -= m; }
-            else               { sq0 = float2 (x, y);            cen = float2 (x + m, y + m);      y += m; rh -= m; }
-            float2 sc = sq0 + m * 0.5;
-            float box = abs (boxSDF (q - sc, float2 (m * 0.5)));
-            float inSq = step (boxSDF (q - sc, float2 (m * 0.5)), 0.0);
-            float arc = abs (length (q - cen) - m) * inSq;
-            float e = specAt (S, float (i) / 12.0);
-            float ww = w * 2.0;
-            col += palette (C, U, 0.7 + float (i) * 0.02, pal, hue) * lineI (box, ww, U) * (0.12 + 0.3 * e);
-            col += palette (C, U, 0.9, pal, hue) * lineI (arc, ww, U) * inSq * (0.4 + 1.0 * e) ;
-        }
-    }
-
-    // --- pentagrama (contra-rotação), acende com os médios
-    {
-        float2 q = rot2 (t * 0.04) * p;
-        float pr = 0.44;
-        float2 v[5];
-        for (int i = 0; i < 5; ++i)
-        {
-            float an = float (i) * 1.2566371 + 1.5707963;
-            v[i] = pr * float2 (cos (an), sin (an));
-        }
-        float d = 1.0e9;
-        for (int i = 0; i < 5; ++i)
-            d = min (d, segDist (q, v[i], v[(i + 2) % 5]));
-        float rr = length (q);
-        col += palette (C, U, 0.3, pal, hue) * lineI (d, w, U) * (0.1 + 0.6 * U[7]);
-        col += palette (C, U, 0.3, pal, hue) * lineI ((rr - pr), w, U) * (0.1 + 0.4 * U[7]);
-    }
-    return col * 0.8;
-}
-
-// 10 — Metatron: o Cubo de Metatron em três níveis encaixados (cada um
-//      rodado 30° e menor 1/√3). Em cada acento as 78 linhas voltam a ser
-//      traçadas uma a uma; cada círculo e cada linha ouvem uma banda.
-float3 sceneMetatron (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float seed = U[27];
-    float acc = U[28];
-    float beat = U[11] * U[20];
-    float w = 0.0017 + 0.002 * U[4];
-    float3 col = float3 (0.0);
-    float draw = 1.0 - acc;                  // 0 logo após o acento → 1
-
-    for (int L = 0; L < 3; ++L)
-    {
-        float fl = float (L);
-        float sL = 0.44 * pow (0.57735, fl) * (1.0 + 0.05 * U[6]);
-        float dir = (L % 2 == 0) ? 1.0 : -1.0;
-        float2 q = rot2 (dir * t * 0.03 + seed * 0.5235988 + fl * 0.5235988) * p;
-        float2 M[13];
-        M[0] = float2 (0.0);
-        for (int i = 0; i < 6; ++i)
-        {
-            float an = float (i) * 1.0471976;
-            M[1 + i] = sL * 0.5 * float2 (cos (an), sin (an));
-            M[7 + i] = sL * float2 (cos (an), sin (an));
-        }
-        float cr = sL * 0.25;
-        for (int i = 0; i < 13; ++i)
-        {
-            float e = specAt (S, float (i) / 13.0);
-            col += palette (C, U, 0.1 + float (i) * 0.05 + fl * 0.2, pal, hue) * lineI ((length (q - M[i]) - cr), w, U) * (0.3 + 1.1 * e) * (1.0 - 0.25 * fl);
-        }
-        if (L < 2)
-        {
-            int li = 0;
-            for (int i = 0; i < 13; ++i)
-            {
-                for (int j = i + 1; j < 13; ++j)
-                {
-                    float order = fract (float (li) * 0.6180340 + fl * 0.3);
-                    float vis = smoothstep (order, order + 0.05, draw * 1.05);
-                    float e = specAt (S, float (li) / 78.0);
-                    col += palette (C, U, 0.55 + fl * 0.15, pal, hue) * lineI (segDist (q, M[i], M[j]), (w * 0.75), U) * vis * (0.15 + 0.7 * e + 0.5 * beat);
-                    ++li;
-                }
-            }
-        }
-        // hexágono exterior de cada nível
-        float hd = 1.0e9;
-        for (int i = 0; i < 6; ++i)
-            hd = min (hd, segDist (q, M[7 + i], M[7 + (i + 1) % 6]));
-        col += palette (C, U, 0.85, pal, hue) * lineI (hd, w, U) * (0.3 + U[4]);
-    }
-    float r = length (p);
-    col += palette (C, U, 0.95, pal, hue) * lineI ((r - 0.47), w, U) * (0.3 + U[4]);
-    col += palette (C, U, 0.05, pal, hue) * exp (-r * r / (0.0002 + 0.002 * beat)) * (0.5 + beat);
-    return col * 0.8;
-}
-
-// 11 — Toro: círculos que passam todos pelo centro, vistos em perspetiva,
-//      em duas camadas que rodam em sentidos opostos. Cada acento muda o
-//      número de círculos; os beats soltam anéis que viajam para fora.
-float3 sceneTorus (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float seed = U[27];
-    float beat = U[11] * U[20];
-    float w = 0.0018 + 0.0022 * U[4];
-    float3 col = float3 (0.0);
-    float tilt = mix (1.0, 0.42, 0.5 + 0.5 * sin (t * 0.08));
-    float2 q = float2 (p.x, p.y / tilt);
-    int N = 12 + 6 * int (fmod (seed, 4.0));
-
-    for (int layer = 0; layer < 2; ++layer)
-    {
-        float fl = float (layer);
-        float r0 = (layer == 0 ? 0.21 : 0.13) * (1.0 + 0.1 * U[6]);
-        int n = (layer == 0) ? N : N / 2;
-        float spin = (layer == 0 ? 1.0 : -1.4) * t * 0.08 + U[25] * 0.1;
-        for (int k = 0; k < 36; ++k)
-        {
-            if (k >= n)
-                break;
-            float th = float (k) / float (n) * 6.2831853 + spin;
-            float2 c = r0 * float2 (cos (th), sin (th));
-            float d = abs (length (q - c) - r0);
-            float depthShade = 0.55 + 0.45 * (0.5 - 0.5 * sin (th)); // atrás = mais escuro
-            float e = specAt (S, float (k) / float (n));
-            col += palette (C, U, float (k) / float (n) + fl * 0.3 + t * 0.01, pal, hue) * lineI (d, w, U) * (0.25 + 1.1 * e) * depthShade;
-        }
-    }
-    // anéis que saem com o beat e o centro do vórtice
-    float r = length (q);
-    col += palette (C, U, 0.8, pal, hue) * lineI ((r - (1.0 - beat) * 0.45), (w * 2.0), U) * beat;
-    col += palette (C, U, 0.05, pal, hue) * exp (-r * r / (0.0003 + 0.003 * beat)) * (0.6 + beat);
-    return col * 0.8;
-}
-
-// 9 — Imagem: a imagem arrastada/colada, com 5 tratamentos ao som.
-//      Na 0.0.7 os controlos do painel passam a mexer na imagem:
-//        Zoom → aproxima/afasta (afastar mostra a imagem em espelho, tipo
-//               caleidoscópio)   Rotação → faz rodar   Distorção → ondula
-//        Matiz → roda as cores   Tingir → pinta com a Paleta   Reação ao beat
-//        → força dos pulsos   Feedback → rastos quando a imagem se mexe
-//        (Simetria, Glitch, Lentes, Grão e Brilho já atuavam no passo 2)
-//      Com o Brilho por defeito e Tingir a 0, as cores ficam iguais às do ficheiro.
-float2 coverUV (float2 uv, float screenAspect, float imgAspect)
-{
-    float2 s = (screenAspect > imgAspect) ? float2 (1.0, imgAspect / screenAspect) : float2 (screenAspect / imgAspect, 1.0);
-    return 0.5 + (uv - 0.5) * s;
-}
-
-// sem limite: o sampler repete em espelho fora da imagem
-float3 imgAt (texture2d<float> img, sampler smp, float2 uv)
-{
-    return img.sample (smp, uv).rgb;
-}
-
-float3 sceneImage (float2 uv, float2 p, float aspect, constant float* U, constant float* S,
-                   texture2d<float> img, sampler smp, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float bass = U[6];
-    float mid = U[7];
-    float high = U[8];
-    float beat = U[11] * U[20];
-
-    if (U[42] < 0.5)
-    {
-        // sem imagem: um brilho suave à espera
-        float r = length (p);
-        return palette (C, U, 0.5 + t * 0.02, pal, hue) * 0.04 * (1.0 + sin (r * 20.0 - t * 2.0) * 0.5);
-    }
-
-    // --- controlos do painel: rotação, zoom e distorção da própria imagem
-    float imgAspect = max (U[40], 0.01);
-    float2 pi = rot2 (U[44]) * p / max (U[45], 0.05);
-    pi += (float2 (vnoise (pi * 3.0 + t * 0.2), vnoise (pi * 3.0 + 9.1 - t * 0.2)) - 0.5) * U[18] * (0.03 + 0.06 * mid);
-    float2 ui = coverUV (pi / float2 (aspect, 1.0) + 0.5, aspect, imgAspect);
-
-    int mode = int (U[41] + 0.5);
-    float3 c;
-
-    if (mode == 0) // Respirar
-    {
-        float2 d = (float2 (vnoise (ui * 3.0 + t * 0.2), vnoise (ui * 3.0 + 7.1 - t * 0.2)) - 0.5) * (0.006 + 0.03 * bass);
-        float2 uz = 0.5 + (ui - 0.5) * (1.0 - 0.035 * beat) + d;
-        float ca = 0.004 * beat + 0.002 * high;
-        c = float3 (imgAt (img, smp, uz + float2 (ca, 0.0)).r, imgAt (img, smp, uz).g, imgAt (img, smp, uz - float2 (ca, 0.0)).b);
-    }
-    else if (mode == 1) // Mosaico hexagonal
-    {
-        float cell = mix (0.07, 0.02, clamp (mid * 1.2, 0.0, 1.0));
-        float2 hp = pi / cell;
-        const float2 rr = float2 (1.0, 1.7320508);
-        float2 h = rr * 0.5;
-        float2 ga = hp - rr * floor (hp / rr) - h;
-        float2 hb = hp - h;
-        float2 gb = hb - rr * floor (hb / rr) - h;
-        float2 gv = (dot (ga, ga) < dot (gb, gb)) ? ga : gb;
-        float2 cid = hp - gv;
-        float e = specAt (S, hash21 (cid));
-        float hexd = max (abs (gv.x) * 0.8660254 + abs (gv.y) * 0.5, abs (gv.y));
-        float inner = 0.43 * (0.82 + 0.18 * e + 0.12 * beat);
-        float2 cuv = coverUV (cid * cell / float2 (aspect, 1.0) + 0.5, aspect, imgAspect);
-        float3 ic = imgAt (img, smp, cuv);
-        float m = smoothstep (inner, inner - 0.03, hexd);
-        c = ic * m + palette (C, U, hash21 (cid) * 0.5, pal, hue) * (1.0 - m) * 0.12 * (0.5 + e);
-    }
-    else if (mode == 2) // Relevo
-    {
-        const float3 L3 = float3 (0.2126, 0.7152, 0.0722);
-        float e = 0.0015;
-        float l0 = dot (imgAt (img, smp, ui), L3);
-        float lx = dot (imgAt (img, smp, ui + float2 (e, 0.0)), L3);
-        float ly = dot (imgAt (img, smp, ui + float2 (0.0, e)), L3);
-        float k = 4.0 + 18.0 * bass;
-        float3 n = normalize (float3 (-(lx - l0) * k / e * 0.01, -(ly - l0) * k / e * 0.01, 1.0));
-        float3 L = normalize (float3 (cos (t * 0.5), sin (t * 0.5), 0.8));
-        float diff = max (dot (n, L), 0.0);
-        float spec = pow (max (dot (reflect (-L, n), float3 (0.0, 0.0, 1.0)), 0.0), 30.0) * (0.4 + high * 2.0);
-        c = imgAt (img, smp, ui) * (0.35 + 0.85 * diff) + palette (C, U, 0.8, pal, hue) * spec * 0.6;
-    }
-    else if (mode == 3) // Pontilhismo
-    {
-        float ang = 0.4 + U[24] * 0.2618;   // cada beat roda a grelha 15°
-        float cell = 0.010 + 0.012 * (1.0 - mid);
-        float2 q = rot2 (ang) * pi / cell;
-        float2 id = floor (q);
-        float2 f = fract (q) - 0.5;
-        float2 cp = rot2 (-ang) * ((id + 0.5) * cell);
-        float2 cuv = coverUV (cp / float2 (aspect, 1.0) + 0.5, aspect, imgAspect);
-        float3 ic = imgAt (img, smp, cuv);
-        float lum = dot (ic, float3 (0.2126, 0.7152, 0.0722));
-        float e = specAt (S, hash21 (id));
-        float rad = 0.55 * sqrt (lum) * (0.85 + 0.3 * e);
-        c = ic * smoothstep (rad, rad - 0.08, length (f)) * 1.25;
-    }
-    else if (mode == 5) // Droste: a imagem dentro de si mesma, em espiral para dentro
-    {
-        float r = max (length (pi), 1.0e-4);
-        float an = atan2 (pi.y, pi.x);
-        const float k = 1.0986123;                       // ln(3): cada cópia é 3× menor
-        float flow = t * 0.12 + U[25] * 0.06;            // os graves aceleram a descida
-        float lr = log (r / 0.5) / k + flow;
-        float level = floor (lr);
-        float rr = 0.5 * exp ((lr - level) * k);         // raio dentro do anel [0.5, 1.5]
-        float twist = level * (0.35 + 0.4 * beat);       // cada nível roda um pouco
-        float2 z = rr * float2 (cos (an + twist), sin (an + twist));
-        // o anel exterior (raio 1.5) corresponde à imagem inteira (altura do ecrã)
-        float2 duv = coverUV ((z / 3.0) / float2 (aspect, 1.0) + 0.5, aspect, imgAspect);
-        c = imgAt (img, smp, duv);
-        // moldura de luz entre níveis
-        float edge = smoothstep (0.04, 0.0, abs (rr - 0.5)) + smoothstep (0.04, 0.0, abs (rr - 1.5));
-        c += palette (C, U, level * 0.13 + t * 0.02, pal, hue) * edge * (0.25 + 0.8 * beat);
-    }
-    else if (mode == 6) // Estilhaços: a imagem parte-se em vidro; os kicks afastam os cacos
-    {
-        float2 g = pi * 7.0;
-        float2 ip = floor (g);
-        float2 fp = fract (g);
-        float d1 = 8.0, d2 = 8.0;
-        float2 bid = float2 (0.0);
-        for (int j = -1; j <= 1; ++j)
-            for (int i = -1; i <= 1; ++i)
-            {
-                float2 o = float2 (float (i), float (j));
-                float2 id = ip + o;
-                float2 pt = o + 0.5 + 0.4 * (float2 (hash21 (id + U[27]), hash21 (id * 1.7 + U[27])) - 0.5) - fp;
-                float d = dot (pt, pt);
-                if (d < d1) { d2 = d1; d1 = d; bid = id; }
-                else if (d < d2) d2 = d;
-            }
-        float h = hash21 (bid + 3.1);
-        float2 cen = (bid + 0.5) / 7.0;
-        float push = beat * 0.06 + U[28] * 0.12;
-        float2 off = normalize (cen + 1.0e-4) * push * (0.5 + h);
-        float2 local = rot2 ((h - 0.5) * push * 6.0) * (pi - cen) + cen - off;
-        c = imgAt (img, smp, coverUV (local / float2 (aspect, 1.0) + 0.5, aspect, imgAspect));
-        float crack = smoothstep (0.0, 0.05, sqrt (d2) - sqrt (d1));
-        c = c * (0.55 + 0.45 * crack) + palette (C, U, h, pal, hue) * (1.0 - crack) * (0.2 + 0.8 * beat);
-    }
-    else if (mode == 7) // Caleidoscópio: espelhos à volta do centro com a imagem a fluir
-    {
-        float segs = 6.0 + 2.0 * floor (mid * 3.0);
-        float r = length (pi);
-        float an = atan2 (pi.y, pi.x) + t * 0.05;
-        float seg = 6.2831853 / segs;
-        an = an - seg * floor (an / seg);
-        an = abs (an - seg * 0.5);
-        float2 z = r * float2 (cos (an), sin (an));
-        z = z * (1.0 - 0.05 * beat) + float2 (t * 0.03, 0.0);   // a imagem desliza por dentro dos espelhos
-        c = imgAt (img, smp, coverUV (z / float2 (aspect, 1.0) + 0.5, aspect, imgAspect));
-    }
-    else // Líquido
-    {
-        float2 u = ui;
-        for (int i = 0; i < 3; ++i)
-            u += (float2 (vnoise (u * 4.0 + t * 0.3), vnoise (u * 4.0 + 5.2 - t * 0.3)) - 0.5) * 0.03 * (0.3 + mid * 1.5);
-        float row = floor (ui.y * 24.0);
-        u.x += (hash21 (float2 (row, U[27])) - 0.5) * 0.08 * U[28];
-        c = imgAt (img, smp, u);
-    }
-
-    // --- Matiz e Tingir
-    c = max (hueRotate (c, U[21] * 6.2831853), float3 (0.0));
-    float lum = dot (c, float3 (0.2126, 0.7152, 0.0722));
-    float3 tinted = paletteRaw (C, lum * 0.85 + 0.05, pal, 0.0) * (0.3 + 0.9 * lum);
-    c = mix (c, tinted, float3 (clamp (U[46], 0.0, 1.0)));
-
-    // inverso do tonemap do passo 2 (exposição de referência = Brilho por defeito)
-    float3 lin = -log (float3 (1.0) - clamp (c, float3 (0.0), float3 (0.98))) / 1.72;
-
-    // compensar o feedback para a imagem estabilizar nas cores originais
-    // (tem de ser igual ao "keep" do mv_feedback, com a calma das cenas-objeto)
-    float frameScale = max (clamp (U[1], 0.0, 0.1) * 60.0, 0.01);
-    float keep = pow (max (0.985 * clamp (U[15], 0.0, 1.0) * (1.0 - 0.75 * clamp (U[49], 0.0, 1.0)), 0.0001), frameScale);
-    float inject = 0.25 + 0.75 * (1.0 - keep);
-    return lin * (1.0 - keep) / inject;
-}
-
-// 12 — Templo: geometria sagrada em 3D a sério. Um fractal de dobras
-//      (simetria octaédrica, como os sólidos platónicos) visto num túnel
-//      caleidoscópico em que se mergulha sem fim. Luz nas arestas, nevoeiro,
-//      brilho onde os raios passam perto da estrutura. Os graves aceleram a
-//      viagem, cada beat acende a luz, cada acento reconstrói a arquitetura.
-//      (É a cena mais pesada: 60 passos de raymarching por píxel.)
-float templeDE (float3 p, float seed, float twist, thread float& trap)
-{
-    // túnel infinito: repetir em profundidade
-    p.z = p.z - 4.0 * floor (p.z / 4.0) - 2.0;
-    // caleidoscópio à volta do eixo da viagem (6 setores)
-    float an = atan2 (p.y, p.x);
-    float r = length (p.xy);
-    const float seg = 1.0471976;
-    an = an - seg * floor (an / seg);
-    an = abs (an - seg * 0.5);
-    p.xy = r * float2 (cos (an), sin (an));
-    p.x -= 1.6;                                        // afastar do eixo: deixa um corredor
-
-    float scale = 2.0 + 0.12 * sin (seed * 1.7);
-    float3 off = float3 (1.0, 0.9 + 0.15 * sin (seed * 2.3), 0.8 + 0.2 * cos (seed * 1.1));
-    float2x2 R1 = rot2 (0.25 + twist);
-    float2x2 R2 = rot2 (0.15 + 0.3 * sin (seed));
-    trap = 1.0e9;
-    for (int i = 0; i < 6; ++i)
-    {
-        p = abs (p);
-        if (p.x < p.y) p.xy = p.yx;
-        if (p.x < p.z) p.xz = p.zx;
-        if (p.y < p.z) p.yz = p.zy;
-        p.xy = R1 * p.xy;
-        p.yz = R2 * p.yz;
-        p.x = scale * p.x - off.x * (scale - 1.0);
-        p.y = scale * p.y - off.y * (scale - 1.0);
-        p.z = scale * p.z;
-        if (p.z > 0.5 * off.z * (scale - 1.0))
-            p.z -= off.z * (scale - 1.0);
-        trap = min (trap, dot (p, p));
-    }
-    float3 q = abs (p) - float3 (1.0);
-    float box = length (max (q, float3 (0.0))) + min (max (q.x, max (q.y, q.z)), 0.0);
-    return box * pow (scale, -6.0);
-}
-
-float3 sceneTemple (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float seed = U[27];
-    float beat = U[11] * U[20];
-    float twist = 0.15 * sin (t * 0.07) + 0.08 * U[11];
-    float travel = t * 0.35 + U[25] * 0.6;               // os graves empurram a viagem
-    float3 ro = float3 (0.0, 0.0, travel);
-    float3 rd = normalize (float3 (rot2 (t * 0.03) * p, 1.1));
-
-    float tt = 0.0;
-    float glow = 0.0;
-    float trap = 0.0;
-    bool hit = false;
-    for (int i = 0; i < 60; ++i)
-    {
-        float tr;
-        float d = templeDE (ro + rd * tt, seed, twist, tr);
-        glow += exp (-d * 40.0) * 0.02;
-        if (d < 0.0008 * (1.0 + tt))
-        {
-            hit = true;
-            trap = tr;
-            break;
-        }
-        tt += d * 0.9;
-        if (tt > 9.0)
-            break;
-    }
-
-    float3 col = float3 (0.0);
-    if (hit)
-    {
-        float3 pos = ro + rd * tt;
-        const float e = 0.0015;
-        float tr;
-        float3 n = normalize (float3 (
-            templeDE (pos + float3 (e, 0.0, 0.0), seed, twist, tr) - templeDE (pos - float3 (e, 0.0, 0.0), seed, twist, tr),
-            templeDE (pos + float3 (0.0, e, 0.0), seed, twist, tr) - templeDE (pos - float3 (0.0, e, 0.0), seed, twist, tr),
-            templeDE (pos + float3 (0.0, 0.0, e), seed, twist, tr) - templeDE (pos - float3 (0.0, 0.0, e), seed, twist, tr)));
-        float3 L = normalize (float3 (0.4, 0.6, -0.5));
-        float diff = max (dot (n, L), 0.0);
-        float rim = pow (1.0 - max (dot (n, -rd), 0.0), 3.0);      // luz nas arestas
-        float e2 = specAt (S, clamp (sqrt (trap) * 0.15, 0.0, 1.0));
-        float3 base = palette (C, U, sqrt (trap) * 0.08 + t * 0.01, pal, hue);
-        col = base * (0.08 + 0.6 * diff) + palette (C, U, 0.85, pal, hue) * rim * (0.6 + 1.5 * e2 + 1.2 * beat);
-        col *= exp (-tt * 0.28);                                   // nevoeiro
-    }
-    col += palette (C, U, 0.7 + t * 0.01, pal, hue) * glow * (0.5 + U[4] + beat);
-    return col * 0.9;
 }
 
 // ===========================================================================
@@ -1255,344 +327,1063 @@ float3 kitRay (float3 ro, float3 target, float2 sp, float focal, thread float3& 
 }
 
 // ===========================================================================
-// 13 — Mercúrio: metal líquido. Sete gotas de mercúrio cromado orbitam e
-//      fundem-se numa só peça; os graves fazem-nas colar mais, cada banda do
-//      espetro incha uma gota, os médios ondulam a superfície, os acentos
-//      afastam-nas. Reflexos de estúdio, película iridescente, sombra suave
-//      num chão escuro e brilhante.
+//  0 — NAGASAKI
+//  Um lago ao anoitecer. A câmara desliza devagar sobre a água por uma fila
+//  infinita de torii lacados de vermelho, com o topo preto. Lanternas de papel
+//  flutuam no lago (tōrō nagashi) e acendem com o espetro; cada beat abre
+//  ondas na água; o espelho de água reflete tudo. Ao fundo: lua grande,
+//  montanhas em camadas de bruma, um pagode no monte, e pétalas de sakura a
+//  cair em 3 profundidades (mais pétalas com os agudos, uma rajada em cada
+//  acento). Os graves empurram a câmara; os médios acendem o ouro dos torii.
 // ===========================================================================
-float mercMap (float3 p, thread const float4* B, float k, float t, float ripple)
+float rpBox (float3 p, float3 b)
 {
-    float d = 1.0e9;
-    for (int i = 0; i < 7; ++i)
-        d = rpSmin (d, length (p - B[i].xyz) - B[i].w, k);
-    d += ripple * sin (p.x * 9.0 + t * 2.1) * sin (p.y * 8.0 - t * 1.7) * sin (p.z * 7.0 + t * 1.3);
-    return d;
+    float3 q = abs (p) - b;
+    return length (max (q, float3 (0.0))) + min (max (q.x, max (q.y, q.z)), 0.0);
 }
 
-float3 sceneMercury (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
+constant float kToriiGap = 3.2;     // distância entre torii
+
+// Um torii em coordenadas locais (base na água, y para cima). mat: 0 laca · 1 preto
+float toriiSDF (float3 p, thread int& mat)
+{
+    float ax = abs (p.x);
+    // pilares ligeiramente cónicos e inclinados para dentro
+    float r = 0.078 - 0.014 * clamp (p.y / 1.6, 0.0, 1.0);
+    float px = ax - (0.64 - 0.035 * p.y);
+    float pillar = max (length (float2 (px, p.z)) - r, abs (p.y - 0.70) - 0.92);
+    // anel preto na base dos pilares
+    float foot = max (length (float2 (px, p.z)) - (r + 0.012), abs (p.y - 0.02) - 0.16);
+    // nuki (barra de baixo, atravessa os pilares)
+    float nuki = rpBox (p - float3 (0.0, 1.24, 0.0), float3 (0.80, 0.042, 0.038));
+    // shimaki + kasagi (topo curvo, pontas a subir)
+    float bend = sq (p.x / 1.0);
+    float shimaki = rpBox (p - float3 (0.0, 1.47 + 0.05 * bend, 0.0), float3 (0.90, 0.036, 0.055));
+    float kasagi = rpBox (p - float3 (0.0, 1.565 + 0.085 * bend, 0.0), float3 (1.02, 0.042, 0.075)) - 0.006;
+    // gakuzuka (peça central entre as barras)
+    float gaku = rpBox (p - float3 (0.0, 1.355, 0.0), float3 (0.055, 0.075, 0.03));
+    float red = min (min (pillar, nuki), min (shimaki, gaku));
+    float black = min (kasagi, foot);
+    mat = black < red ? 1 : 0;
+    return min (red, black);
+}
+
+// Lanterna de papel a flutuar (numa grelha; algumas células não têm)
+float lanternSDF (float3 p, float t, thread float& id)
+{
+    const float cell = 1.7;
+    float2 c = floor (p.xz / cell);
+    id = hash21 (c + 11.3);
+    float2 o = (float2 (hash21 (c + 3.1), hash21 (c + 5.7)) - 0.5) * 0.9;
+    float2 l = p.xz - (c + 0.5) * cell - o;
+    float bob = 0.02 * sin (t * 1.3 + id * 20.0);
+    float3 q = float3 (l.x, p.y - 0.09 - bob, l.y);
+    float d = rpBox (q, float3 (0.08, 0.095, 0.08)) - 0.015;
+    // não há lanternas no caminho dos torii, e só em metade das células
+    float lane = abs ((c.x + 0.5) * cell + o.x);
+    if (id < 0.62 || lane < 1.3)
+        d = max (d, 0.4);
+    return min (d, cell * 0.45);   // nunca saltar a célula vizinha
+}
+
+// Cena (sem a água): torii + lanternas. mat: 0 laca · 1 preto · 2 lanterna
+float nagaMap (float3 p, float t, thread int& mat, thread float& gateId, thread float& lanternId)
+{
+    float zc = p.z - kToriiGap * floor (p.z / kToriiGap + 0.5);
+    gateId = floor (p.z / kToriiGap + 0.5);
+    int tm;
+    float dt = toriiSDF (float3 (p.x, p.y, zc), tm);
+    float dl = lanternSDF (p, t, lanternId);
+    mat = dl < dt ? 2 : tm;
+    return min (dt, dl);
+}
+
+float nagaFBM1 (float x)
+{
+    float v = 0.0, a = 0.5;
+    for (int i = 0; i < 4; ++i)
+    {
+        v += a * vnoise (float2 (x, 3.7 * float (i)));
+        x *= 2.03;
+        a *= 0.5;
+    }
+    return v;
+}
+
+// Céu, lua, nuvens e montanhas em camadas (só depende da direção do raio)
+float3 nagaSky (float3 d, float t, constant float* U, constant float4* C, int pal, float hue)
+{
+    float y = d.y;
+    float3 zen = float3 (0.035, 0.035, 0.11);
+    float3 mid = float3 (0.32, 0.14, 0.26);
+    float3 hor = float3 (1.0, 0.55, 0.38);
+    float3 col = mix (hor, mid, float3 (smoothstep (0.0, 0.18, y)));
+    col = mix (col, zen, float3 (smoothstep (0.15, 0.7, y)));
+    col = mix (col, col * palette (C, U, 0.62, pal, hue) * 1.6, float3 (0.25));   // a paleta tinge o céu
+    // nuvens finas e compridas
+    float2 cu = float2 (d.x / max (d.y + 0.25, 0.05), d.z) * 1.5;
+    float cl = fbm (cu * float2 (0.6, 3.0) + float2 (t * 0.01, 0.0));
+    col += hor * 0.35 * smoothstep (0.55, 0.8, cl) * smoothstep (0.02, 0.15, y) * (1.0 - smoothstep (0.25, 0.5, y));
+    // lua grande com halo
+    float3 md = normalize (float3 (0.32, 0.20, 1.0));
+    float mdot = dot (d, md);
+    float moon = smoothstep (0.99935, 0.99955, mdot);
+    float crater = 0.85 + 0.15 * vnoise ((d.xy - md.xy) * 900.0);
+    col = mix (col, float3 (1.0, 0.95, 0.85) * 1.8 * crater, float3 (moon));
+    col += float3 (1.0, 0.85, 0.7) * (pow (max (mdot, 0.0), 900.0) * 0.6 + pow (max (mdot, 0.0), 60.0) * 0.12) * (0.8 + 0.4 * U[4]);
+    // montanhas: 3 camadas, cada vez mais perto e mais escuras; Fuji na de trás
+    float a = atan2 (d.x, d.z);
+    for (int l = 0; l < 3; ++l)
+    {
+        float fl = float (l);
+        float h = 0.02 + 0.055 * nagaFBM1 (a * (3.0 + fl * 2.5) + fl * 7.0) + 0.012 * fl;
+        if (l == 0)
+        {
+            float fuji = max (0.0, 0.17 - abs (a - 0.22) * 0.5);           // cone do Fuji
+            h = max (h, fuji + 0.02);
+        }
+        float m = 1.0 - smoothstep (h - 0.002, h + 0.002, y);
+        float3 haze = mix (hor * 0.55, mid * 0.5, float3 (0.3 + 0.25 * fl));
+        float3 mc = haze * (0.75 - 0.22 * fl);
+        if (l == 0)
+        {
+            float snow = smoothstep (0.12, 0.145, y) * step (abs (a - 0.22), 0.3) * (0.6 + 0.4 * vnoise (float2 (a * 80.0, y * 60.0)));
+            mc = mix (mc, float3 (0.95, 0.85, 0.9) * 0.9, float3 (snow));
+        }
+        // pagode no monte do meio
+        if (l == 1)
+        {
+            float pa = a + 0.30;
+            float tiers = 0.0;
+            for (int k = 0; k < 4; ++k)
+            {
+                float fk = float (k);
+                float base = h - 0.004 + fk * 0.016;
+                float w = 0.022 - fk * 0.004 + 0.004 * (1.0 - fract ((y - base) / 0.016));
+                tiers = max (tiers, step (abs (pa), w) * step (base, y) * step (y, base + 0.016));
+            }
+            float spire = step (abs (pa), 0.0015) * step (h + 0.06, y) * step (y, h + 0.085);
+            m = max (m, max (tiers, spire));
+        }
+        col = mix (col, mc, float3 (m));
+    }
+    return col;
+}
+
+// Pétalas de sakura em 3 profundidades (2D, por cima de tudo)
+float3 nagaPetals (float2 sp, float t, constant float* U, constant float* S, float burst)
+{
+    float3 col = float3 (0.0);
+    for (int l = 0; l < 3; ++l)
+    {
+        float fl = float (l);
+        float scale = 4.0 + fl * 5.0;
+        float2 g = sp * scale + float2 (-t * (0.25 + 0.1 * fl), t * (0.35 + 0.12 * fl));
+        g.x += sin (g.y * 0.7 + t * 0.6) * 0.6;
+        float2 cell = floor (g);
+        float h = hash21 (cell + fl * 13.0);
+        float density = 0.80 - 0.18 * U[8] - 0.15 * burst;
+        if (h < density)
+            continue;
+        float2 f = fract (g) - 0.5 - (float2 (hash21 (cell + 1.7), hash21 (cell + 4.1)) - 0.5) * 0.5;
+        float ang = t * (1.0 + h * 2.0) + h * 30.0;
+        f = rot2 (ang) * f;
+        f.y *= 1.0 + 0.6 * sin (t * 2.0 + h * 9.0);          // a pétala vira no ar
+        float sz = 0.065 + 0.035 * h;
+        float petal = 1.0 - smoothstep (sz * 0.7, sz, length (f * float2 (1.0, 1.8)) + 0.02 * abs (f.x) / sz);
+        float notch = 1.0 - smoothstep (0.0, 0.02, length (f - float2 (sz * 0.9, 0.0)));   // entalhe
+        float blur = 1.0 - fl * 0.35;
+        float3 pink = mix (float3 (1.0, 0.55, 0.70), float3 (1.0, 0.80, 0.88), float3 (h));
+        col += pink * max (petal - notch, 0.0) * (0.25 + 0.2 * blur) * (0.7 + 0.6 * specAt (S, fract (h * 5.0)));
+    }
+    return col;
+}
+
+float3 sceneNagasaki (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
 {
     float t = U[0];
     float beat = U[11] * U[20];
-    float bass = U[6];
-    float acc = U[28];
     float2 sp = float2 (p.x, -p.y);
+    int perf = int (U[55] + 0.5);
 
-    float camA = t * 0.06 + U[17] * 1.2;
-    float camP = 0.22 + (U[48] - 0.25) * 0.9;
-    float dist = 4.6 - U[16] * 1.0;
-    float3 ro = float3 (sin (camA) * cos (camP), sin (camP), cos (camA) * cos (camP)) * dist;
-    float3 rt, up;
-    float3 rd = kitRay (ro, float3 (0.0, -0.05, 0.0), sp, 1.9, rt, up);
+    // câmara: desliza para a frente (os graves empurram), Rotação vira, Inclinação sobe
+    float travel = t * 0.32 + U[25] * 0.35;
+    float yaw = 0.10 * sin (t * 0.07) + U[17] * 0.6;
+    float pitch = 0.02 + (U[48] - 0.25) * 0.5;
+    float3 ro = float3 (0.18 * sin (t * 0.05), 0.62 + 0.04 * sin (t * 0.3) + U[16] * 0.2, travel);
+    float3 fw = normalize (float3 (sin (yaw), pitch, cos (yaw)));
+    float3 rt = normalize (cross (fw, float3 (0.0, 1.0, 0.0)));
+    float3 up = cross (rt, fw);
+    float3 rd = normalize (fw * 1.55 + rt * sp.x + up * sp.y);
 
-    float4 B[7];
-    for (int i = 0; i < 7; ++i)
-    {
-        float fi = float (i);
-        float e = specAt (S, (fi + 0.5) / 7.0);
-        float ph = fi * 2.1 + U[27] * 0.7;
-        float R = 0.55 + 0.22 * sin (fi * 1.7) + 0.35 * acc;
-        B[i] = float4 (sin (t * (0.31 + 0.07 * fi) + ph) * R,
-                       cos (t * (0.23 + 0.05 * fi) + ph * 1.3) * R * 0.55,
-                       sin (t * (0.29 + 0.04 * fi) + ph * 0.7) * R * 0.8,
-                       0.14 + 0.17 * e + 0.05 * beat);
-    }
-    B[0] = float4 (0.0, 0.0, 0.0, 0.36 + 0.08 * bass + 0.05 * beat);
-    float k = 0.17 + 0.17 * bass;
-    float ripple = 0.004 + 0.02 * U[7];
+    float3 lantC = mix (float3 (1.0, 0.48, 0.16), palette (C, U, 0.75, pal, hue), float3 (0.18));
+    const int maxSteps = perf == 0 ? 56 : 90;
 
-    // fundo: estúdio escuro + chão brilhante
-    float3 col = kitEnv (rd, U, C, pal, hue) * 0.22;
-    const float floorY = -1.05;
-    if (rd.y < 0.0)
-    {
-        float tf = (floorY - ro.y) / rd.y;
-        float3 fp = ro + rd * tf;
-        float shadow = 1.0;
-        for (int i = 0; i < 7; ++i)
-        {
-            float2 dxz = fp.xz - B[i].xz;
-            float hgt = B[i].y - floorY;
-            shadow *= 1.0 - 0.75 * exp (-dot (dxz, dxz) / (B[i].w * B[i].w * (1.5 + hgt * 1.2))) * (1.0 - smoothstep (0.0, 2.2, hgt));
-        }
-        float pool = exp (-dot (fp.xz, fp.xz) * 0.35);
-        float3 refl = kitEnv (reflect (rd, float3 (0.0, 1.0, 0.0)), U, C, pal, hue);
-        float fres = 0.04 + 0.96 * pow (1.0 - abs (rd.y), 5.0);
-        float3 floorC = palette (C, U, 0.02, pal, hue) * 0.05 + palette (C, U, 0.6, pal, hue) * pool * 0.10;
-        floorC += refl * fres * 0.35;
-        floorC *= shadow;
-        col = mix (col, floorC, float3 (exp (-tf * 0.04) * (1.0 - smoothstep (9.0, 16.0, tf))));
-    }
-    col += kitDust (sp, t, U[25] * 0.2, U, S, C, pal, hue) * 0.7;
-
-    // raymarching dentro de uma esfera envolvente
-    float3 oc = ro;
-    float bb = dot (oc, rd);
-    float disc = bb * bb - (dot (oc, oc) - 2.1 * 2.1);
-    if (disc <= 0.0)
-        return col;
-    float tt = max (0.0, -bb - sqrt (disc));
-    float tEnd = -bb + sqrt (disc);
+    // --- 1) raio principal até à água --------------------------------------
+    float tWater = rd.y < -0.0001 ? (-ro.y / rd.y) : 1.0e9;
+    float tMax = min (tWater, 40.0);
+    float tt = 0.0;
+    int mat = 0;
+    float gateId = 0.0, lanternId = 0.0;
     bool hit = false;
-    const int maxSteps = U[55] < 0.5 ? 44 : 72;   // modo Eco: menos passos
-    for (int i = 0; i < 72; ++i)
+    float glow = 0.0;
+    for (int i = 0; i < 90; ++i)
     {
         if (i >= maxSteps)
             break;
-        float d = mercMap (ro + rd * tt, B, k, t, ripple);
+        float3 pos = ro + rd * tt;
+        float d = nagaMap (pos, t, mat, gateId, lanternId);
+        if (mat == 2)
+            glow += exp (-d * 18.0) * 0.012;          // halo das lanternas no ar
+        if (d < 0.0008 * (1.0 + tt))
+        {
+            hit = true;
+            break;
+        }
+        tt += d * 0.9;
+        if (tt > tMax)
+            break;
+    }
+
+    float3 sunDir = normalize (float3 (0.32, 0.20, 1.0));   // a luz vem da lua / poente
+    float3 col;
+    float3 sky = nagaSky (rd, t, U, C, pal, hue);
+
+    // shading de uma superfície atingida (usado pelo raio direto e pelo refletido)
+    float3 surf = float3 (0.0);
+    float surfT = tt;
+    if (hit)
+    {
+        float3 pos = ro + rd * tt;
+        const float2 k2 = float2 (1.0, -1.0);
+        const float ne = 0.001;
+        int m2;
+        float g2, l2;
+        float3 n = normalize (k2.xyy * nagaMap (pos + k2.xyy * ne, t, m2, g2, l2) +
+                              k2.yyx * nagaMap (pos + k2.yyx * ne, t, m2, g2, l2) +
+                              k2.yxy * nagaMap (pos + k2.yxy * ne, t, m2, g2, l2) +
+                              k2.xxx * nagaMap (pos + k2.xxx * ne, t, m2, g2, l2));
+        float diff = max (dot (n, sunDir), 0.0);
+        float back = max (dot (n, -sunDir), 0.0);
+        float fres = pow (1.0 - max (dot (n, -rd), 0.0), 4.0);
+        float3 env = nagaSky (reflect (rd, n), t, U, C, pal, hue);
+        if (mat == 2)
+        {
+            float e = specAt (S, fract (lanternId * 7.0));
+            float paper = 0.6 + 0.4 * vnoise (pos.xy * 60.0);
+            surf = lantC * paper * (0.6 + 2.0 * e + 1.2 * beat) * (0.6 + 0.4 * smoothstep (0.0, 0.15, pos.y));
+        }
+        else
+        {
+            float3 lacquer = (mat == 0) ? float3 (0.62, 0.07, 0.03) : float3 (0.018, 0.016, 0.02);
+            // brilho de ouro nas pontas do kasagi com os médios; os acentos acendem os torii da frente
+            float gateE = specAt (S, fract (gateId * 0.137));
+            float wave = U[28] * exp (-sq ((gateId - (travel / kToriiGap + 2.0)) / 1.5));
+            surf = lacquer * (0.08 + 0.9 * diff + 0.25 * back);
+            surf += env * (0.04 + 0.5 * fres) * (mat == 1 ? 1.4 : 0.8);
+            surf += float3 (1.0, 0.75, 0.35) * pow (max (dot (reflect (-sunDir, n), -rd), 0.0), 30.0) * 0.6;
+            surf += lantC * (0.04 + 0.5 * wave + 0.25 * gateE * U[7]) * (mat == 0 ? 1.0 : 0.3);
+        }
+        // nevoeiro de distância
+        float fog = 1.0 - exp (-tt * 0.045);
+        surf = mix (surf, sky * 0.9 + float3 (0.06, 0.03, 0.05), float3 (fog));
+    }
+
+    if (hit)
+        col = surf;
+    else if (tWater < 1.0e8 && tWater <= tMax + 0.001)
+    {
+        // --- 2) água: ondas + ondas dos beats, reflexo e cor de lago escuro ---
+        float3 wp = ro + rd * tWater;
+        float2 w = wp.xz;
+        float2 g = float2 (0.0);
+        g += float2 (cos (w.x * 3.1 + t * 0.9), cos (w.y * 2.3 - t * 0.7)) * 0.012;
+        g += float2 (cos (w.x * 7.3 - w.y * 3.1 + t * 1.6), cos (w.y * 6.1 + w.x * 2.2 + t * 1.3)) * 0.006;
+        // anéis: cada beat lança uma pedra num ponto à frente
+        float bc = floor (U[24]);
+        for (int k = 0; k < 3; ++k)
+        {
+            float fk = float (k);
+            float2 c0 = float2 ((hash21 (float2 (bc - fk, 1.0)) - 0.5) * 3.0, ro.z + 3.0 + hash21 (float2 (bc - fk, 2.0)) * 6.0);
+            float age = fract (U[24]) + fk;            // anéis mais antigos são maiores
+            float r = length (w - c0);
+            float ring = sin ((r - age * 1.2) * 18.0) * exp (-sq ((r - age * 1.2) / 0.35)) * exp (-age * 0.9);
+            g += (w - c0) / max (r, 0.001) * ring * 0.05 * U[20];
+        }
+        float3 n = normalize (float3 (-g.x, 1.0, -g.y));
+        float3 rr = reflect (rd, n);
+        // reflexo: segundo raio (mais curto) para apanhar torii e lanternas
+        float3 refl = nagaSky (rr, t, U, C, pal, hue);
+        float rt2 = 0.02;
+        int rm = 0;
+        float rg = 0.0, rl = 0.0;
+        const int reflSteps = perf == 0 ? 28 : 48;
+        for (int i = 0; i < 48; ++i)
+        {
+            if (i >= reflSteps)
+                break;
+            float d = nagaMap (wp + rr * rt2, t, rm, rg, rl);
+            if (d < 0.002 * (1.0 + rt2))
+            {
+                float3 lacquer = rm == 0 ? float3 (0.5, 0.05, 0.02) : (rm == 1 ? float3 (0.02) : lantC * (1.5 + 3.0 * specAt (S, fract (rl * 7.0))));
+                refl = mix (lacquer * (rm == 2 ? 1.0 : 0.6), refl, float3 (1.0 - exp (-rt2 * 0.06)));
+                break;
+            }
+            rt2 += d;
+            if (rt2 > 25.0)
+                break;
+        }
+        float fres = 0.02 + 0.98 * pow (1.0 - max (dot (n, -rd), 0.0), 5.0);
+        float3 waterC = float3 (0.01, 0.025, 0.04);
+        col = mix (waterC, refl, float3 (clamp (fres * 1.2, 0.0, 1.0)));
+        // nevoeiro rasante sobre a água
+        float fogW = 1.0 - exp (-tWater * 0.05);
+        col = mix (col, sky * 0.85, float3 (fogW));
+    }
+    else
+        col = sky;
+
+    // bruma baixa a correr por cima da água
+    float mist = (1.0 - smoothstep (-0.02, 0.08, sp.y)) * vnoise (float2 (sp.x * 3.0 + t * 0.05, sp.y * 8.0 - t * 0.02));
+    col += float3 (0.35, 0.22, 0.30) * mist * 0.18;
+    col += lantC * glow;
+    col += nagaPetals (sp, t, U, S, U[28]);
+    return max (hueRotate (col, U[21] * 6.2831853), float3 (0.0));
+}
+// ===========================================================================
+//  1 — GAIA
+//  A Mãe Terra vista do espaço. Continentes com florestas, desertos, montanhas
+//  e gelo nos polos; oceanos com brilho do sol; nuvens que rodam mais depressa
+//  do que o planeta e fazem sombra; atmosfera azul com o poente na linha do
+//  dia/noite. A Terra "respira" com a música: o verde das florestas cresce com
+//  os graves e médios; no lado da noite acendem-se luzes de vida
+//  bioluminescentes ao ritmo do espetro; auroras dançam nos polos com os
+//  agudos; relâmpagos piscam nas nuvens nos beats. Uma lua orbita à volta.
+// ===========================================================================
+float hash31 (float3 p)
+{
+    p = fract (p * 0.3183099 + float3 (0.11, 0.17, 0.13));
+    p *= 17.0;
+    return fract (p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float noise3 (float3 x)
+{
+    float3 i = floor (x);
+    float3 f = fract (x);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash31 (i);
+    float b = hash31 (i + float3 (1.0, 0.0, 0.0));
+    float c = hash31 (i + float3 (0.0, 1.0, 0.0));
+    float d = hash31 (i + float3 (1.0, 1.0, 0.0));
+    float e = hash31 (i + float3 (0.0, 0.0, 1.0));
+    float f1 = hash31 (i + float3 (1.0, 0.0, 1.0));
+    float g = hash31 (i + float3 (0.0, 1.0, 1.0));
+    float h = hash31 (i + float3 (1.0, 1.0, 1.0));
+    return mix (mix (mix (a, b, f.x), mix (c, d, f.x), f.y), mix (mix (e, f1, f.x), mix (g, h, f.x), f.y), f.z);
+}
+
+float fbm3 (float3 p, int oct)
+{
+    float v = 0.0, a = 0.5;
+    for (int i = 0; i < 6; ++i)
+    {
+        if (i >= oct)
+            break;
+        v += a * noise3 (p);
+        p = p * 2.02 + float3 (1.7, 9.2, 3.1);
+        a *= 0.5;
+    }
+    return v;
+}
+
+// Interseção raio-esfera: devolve (entrada, saída); entrada < 0 e saída < 0 = falhou
+float2 gaiaSphere (float3 ro, float3 rd, float3 c, float r)
+{
+    float3 oc = ro - c;
+    float b = dot (oc, rd);
+    float h = b * b - (dot (oc, oc) - r * r);
+    if (h < 0.0)
+        return float2 (-1.0);
+    h = sqrt (h);
+    return float2 (-b - h, -b + h);
+}
+
+float3 gaiaRotY (float3 p, float a)
+{
+    float c = cos (a), s = sin (a);
+    return float3 (c * p.x - s * p.z, p.y, s * p.x + c * p.z);
+}
+
+// Altura do terreno (0..1) num ponto da esfera unitária
+float gaiaHeight (float3 q, int oct)
+{
+    float h = fbm3 (q * 2.1 + float3 (3.0), oct);
+    h += 0.25 * (fbm3 (q * 5.0, max (oct - 2, 1)) - 0.5) * smoothstep (0.45, 0.6, h);   // cordilheiras
+    return h;
+}
+
+float3 sceneGaia (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
+{
+    float t = U[0];
+    float beat = U[11] * U[20];
+    float2 sp = float2 (p.x, -p.y);
+    int perf = int (U[55] + 0.5);
+    float energy = clamp (U[6] * 0.6 + U[7] * 0.6, 0.0, 1.0);
+
+    // câmara a orbitar devagar; Rotação gira, Inclinação sobe, Zoom aproxima
+    float camA = t * 0.03 + U[17] * 1.5;
+    float camP = 0.25 + (U[48] - 0.25) * 1.2;
+    float dist = 5.0 - U[16] * 1.4;
+    float3 ro = float3 (sin (camA) * cos (camP), sin (camP), cos (camA) * cos (camP)) * dist;
+    float3 rt, up;
+    float3 rd = kitRay (ro, float3 (0.0), sp, 1.9, rt, up);
+    float3 L = normalize (float3 (cos (t * 0.01 + 1.2), 0.25, sin (t * 0.01 + 1.2)));   // sol
+
+    // --- espaço: estrelas, via láctea, nebulosa --------------------------------
+    float3 col = float3 (0.0);
+    {
+        float3 d = rd;
+        float st = hash31 (floor (d * 220.0));
+        col += float3 (0.9, 0.95, 1.0) * step (0.9975, st) * (0.4 + 0.6 * hash31 (floor (d * 220.0) + 3.0)) * (0.6 + 0.4 * sin (t * 2.0 + st * 50.0));
+        float band = exp (-sq (dot (d, normalize (float3 (0.3, 1.0, 0.2))) / 0.22));
+        float neb = fbm3 (d * 3.0, 4);
+        col += palette (C, U, 0.62 + neb * 0.2, pal, hue) * band * neb * 0.12;
+        col += float3 (0.6, 0.65, 0.8) * band * smoothstep (0.55, 0.8, fbm3 (d * 14.0, 3)) * 0.08;
+        // brilho do sol fora do disco
+        col += float3 (1.0, 0.9, 0.75) * pow (max (dot (d, L), 0.0), 400.0) * 3.0 + float3 (1.0, 0.8, 0.6) * pow (max (dot (d, L), 0.0), 12.0) * 0.06;
+    }
+
+    // --- lua ------------------------------------------------------------------
+    float moonA = t * 0.06 + 2.0;
+    float3 moonC = float3 (cos (moonA) * 2.0, 0.35 * sin (moonA * 0.7), sin (moonA) * 2.0);
+    float2 mh = gaiaSphere (ro, rd, moonC, 0.17);
+    float2 ph = gaiaSphere (ro, rd, float3 (0.0), 1.0);
+    float2 ah = gaiaSphere (ro, rd, float3 (0.0), 1.065);
+    float planetT = ph.x > 0.0 ? ph.x : 1.0e9;
+    if (mh.x > 0.0 && mh.x < planetT)
+    {
+        float3 mp = ro + rd * mh.x;
+        float3 mn = normalize (mp - moonC);
+        float cr = fbm3 (mn * 6.0, 4);
+        float3 mc = float3 (0.55, 0.53, 0.5) * (0.6 + 0.5 * cr) * (1.0 - 0.4 * smoothstep (0.55, 0.62, fbm3 (mn * 3.0 + 7.0, 3)));
+        col = mc * (0.02 + max (dot (mn, L), 0.0));
+        return max (hueRotate (col, U[21] * 6.2831853), float3 (0.0));
+    }
+
+    // --- planeta --------------------------------------------------------------
+    float spin = t * 0.025 + U[25] * 0.03;
+    if (ph.x > 0.0)
+    {
+        float3 pos = ro + rd * ph.x;
+        float3 n0 = normalize (pos);
+        float3 q = gaiaRotY (n0, spin);                  // coordenadas presas ao planeta
+        int oct = perf == 0 ? 4 : 6;
+        float h = gaiaHeight (q, oct);
+        const float sea = 0.50;
+        // relevo: gradiente da altura (para as montanhas terem luz e sombra)
+        const float e = 0.01;
+        float3 tA = normalize (cross (q, float3 (0.0, 1.0, 0.0)) + float3 (1.0e-4));
+        float3 tB = cross (q, tA);
+        float hA = gaiaHeight (normalize (q + tA * e), oct - 2);
+        float hB = gaiaHeight (normalize (q + tB * e), oct - 2);
+        float land = smoothstep (sea, sea + 0.01, h);
+        float3 bumpQ = normalize (q - (tA * (hA - h) + tB * (hB - h)) * 6.0 * land);
+        float3 n = gaiaRotY (bumpQ, -spin);
+        float lat = abs (q.y);
+
+        // cores do terreno: praia, floresta (cresce com a música), deserto, rocha, neve
+        float3 green = mix (float3 (0.05, 0.16, 0.04), float3 (0.10, 0.32, 0.07), float3 (energy));
+        float3 desert = float3 (0.42, 0.32, 0.18);
+        float3 rock = float3 (0.25, 0.20, 0.17);
+        float arid = smoothstep (0.45, 0.65, fbm3 (q * 2.3 + 11.0, 3)) * (1.0 - smoothstep (0.5, 0.75, lat));
+        float hl = (h - sea) / (1.0 - sea);
+        float3 landC = mix (green, desert, float3 (arid * (1.0 - 0.6 * energy)));
+        landC = mix (landC, rock, float3 (smoothstep (0.18, 0.3, hl)));
+        landC = mix (float3 (0.55, 0.5, 0.35), landC, float3 (smoothstep (0.0, 0.02, hl)));          // praia
+        float ice = smoothstep (0.78, 0.86, lat + 0.1 * (h - 0.5)) + smoothstep (0.34, 0.42, hl);
+        landC = mix (landC, float3 (0.9, 0.93, 0.97), float3 (clamp (ice, 0.0, 1.0)));
+        float depth = clamp ((sea - h) / 0.2, 0.0, 1.0);
+        float3 ocean = mix (float3 (0.02, 0.16, 0.22), float3 (0.005, 0.02, 0.07), float3 (depth));
+        ocean = mix (ocean, float3 (0.85, 0.9, 0.95), float3 (smoothstep (0.82, 0.9, lat)));     // gelo do mar
+        float3 albedo = mix (ocean, landC, float3 (land));
+
+        float ndl = dot (n, L);
+        float day = smoothstep (-0.12, 0.25, dot (n0, L));
+        float3 c3 = albedo * max (ndl, 0.0) * 1.3;
+        // brilho do sol no oceano (com a paleta a tingir um pouco)
+        float3 hv = normalize (L - rd);
+        float glint = pow (max (dot (n0, hv), 0.0), 120.0) * (1.0 - land) * 2.5 + pow (max (dot (n0, hv), 0.0), 18.0) * (1.0 - land) * 0.15;
+        c3 += mix (float3 (1.0, 0.9, 0.75), palette (C, U, 0.62, pal, hue), float3 (0.25)) * glint * day;
+
+        // nuvens (rodam mais depressa) + sombra das nuvens no chão
+        float3 qc = gaiaRotY (n0, spin * 1.6 + t * 0.006);
+        float cl = fbm3 (qc * 4.0 + float3 (0.0, t * 0.01, 0.0), perf == 0 ? 3 : 5) * 0.7 + 0.3 * fbm3 (qc * 11.0, 2);
+        float cloud = smoothstep (0.52 - 0.06 * U[7], 0.75, cl);
+        float shadowC = smoothstep (0.52, 0.75, fbm3 (gaiaRotY (normalize (n0 + L * 0.03), spin * 1.6 + t * 0.006) * 4.0 + float3 (0.0, t * 0.01, 0.0), 3));
+        c3 *= 1.0 - 0.45 * shadowC * day;
+        float3 cloudC = float3 (1.0) * (0.03 + 1.1 * max (dot (n0, L), 0.0));
+        c3 = mix (c3, cloudC, float3 (cloud * 0.9));
+
+        // noite: luzes de vida bioluminescentes que pulsam com o espetro
+        float night = 1.0 - day;
+        if (night > 0.01)
+        {
+            float3 g = q * 90.0;
+            float cellH = hash31 (floor (g));
+            float3 f = fract (g) - 0.5;
+            float dot0 = exp (-dot (f, f) * 18.0) * step (0.55, cellH);
+            float clusters = smoothstep (0.42, 0.62, fbm3 (q * 4.0 + 20.0, 3));
+            float e2 = specAt (S, fract (cellH * 13.0));
+            float3 lifeC = palette (C, U, 0.75 + cellH * 0.1, pal, hue);
+            c3 += lifeC * dot0 * clusters * land * night * (0.3 + 2.5 * e2) * (1.0 - cloud);
+            // relâmpagos nas nuvens nos beats
+            float3 bg = qc * 9.0;
+            float3 bc = floor (bg);
+            float bh = hash31 (bc + floor (U[24]));
+            float3 bo = float3 (hash31 (bc + 1.3), hash31 (bc + 2.9), hash31 (bc + 5.1)) - 0.5;
+            float3 bf = fract (bg) - 0.5 - bo * 0.6;
+            float bolt = step (0.82, bh) * exp (-dot (bf, bf) * 40.0) * cloud;
+            c3 += float3 (0.75, 0.8, 1.0) * bolt * beat * 3.0 * (0.3 + night);
+        }
+
+        // atmosfera vista contra a superfície (mais espessa nas bordas)
+        float mu = max (dot (n0, -rd), 0.0);
+        float3 skyC = mix (float3 (0.25, 0.5, 1.0), palette (C, U, 0.62, pal, hue), float3 (0.3));
+        float rim = pow (1.0 - mu, 3.0);
+        float sunset = exp (-sq (dot (n0, L) / 0.12));
+        c3 = mix (c3, skyC * (0.15 + 0.9 * day), float3 (rim * 0.65));
+        c3 += float3 (1.0, 0.45, 0.2) * sunset * rim * 0.4;
+        col = c3;
+    }
+
+    // --- atmosfera (halo à volta do planeta) e auroras ------------------------
+    if (ah.x > 0.0 || ah.y > 0.0)
+    {
+        float tIn = max (ah.x, 0.0);
+        float tOut = (ph.x > 0.0) ? ph.x : ah.y;
+        float len = max (tOut - tIn, 0.0);
+        float3 mp = ro + rd * (tIn + len * 0.5);
+        float3 mn = normalize (mp);
+        float lit = smoothstep (-0.3, 0.4, dot (mn, L));
+        float3 skyC = mix (float3 (0.25, 0.5, 1.0), palette (C, U, 0.62, pal, hue), float3 (0.3));
+        float halo = (ph.x > 0.0) ? 0.0 : clamp (len * 3.0, 0.0, 1.0);
+        col += skyC * halo * (0.1 + 1.1 * lit) * 0.8;
+        col += float3 (1.0, 0.5, 0.25) * halo * exp (-sq (dot (mn, L) / 0.15)) * 0.5;
+        // auroras: cortinas perto dos polos, no lado da noite; dançam com os agudos
+        float3 qa = gaiaRotY (mn, spin);
+        float latA = abs (qa.y);
+        float curtain = smoothstep (0.70, 0.78, latA) * (1.0 - smoothstep (0.86, 0.95, latA));
+        float lon = atan2 (qa.z, qa.x);
+        float waves = 0.5 + 0.5 * sin (lon * 9.0 + t * 0.8 + 3.0 * vnoise (float2 (lon * 3.0, t * 0.2)));
+        float rays = 0.35 + 0.65 * pow (0.5 + 0.5 * sin (lon * 70.0 + 4.0 * vnoise (float2 (lon * 8.0, t * 0.3))), 3.0);
+        float aur = curtain * waves * rays * (1.0 - lit) * clamp (len * 6.0, 0.0, 1.0);
+        float3 aurC = mix (float3 (0.2, 1.0, 0.5), palette (C, U, 0.75, pal, hue), float3 (0.45));
+        col += aurC * aur * (0.25 + 1.8 * U[8] + 0.6 * beat);
+    }
+    return max (hueRotate (col, U[21] * 6.2831853), float3 (0.0));
+}
+// ===========================================================================
+//  2 — DRACO
+//  Um dragão sintético: uma coluna vertebral biomecânica, infinita, que
+//  serpenteia por um vazio de néon. Cada vértebra é um anel hexagonal de metal
+//  escuro com espinhos dorsais e costelas, unidas por um cordão de energia.
+//  As juntas acendem com o espetro (cada vértebra ouve uma banda), um pulso de
+//  luz corre pela espinha em cada beat, e anéis holográficos rodam à volta
+//  dela. Por baixo, uma grelha holográfica infinita; no céu, a constelação
+//  do Dragão ligada por linhas. A câmara voa ao lado da criatura; os graves
+//  aceleram o voo.
+// ===========================================================================
+constant float kDracoSeg = 0.46;   // comprimento de cada vértebra
+
+float2 dracoPath (float z, float t)
+{
+    return float2 (sin (z * 0.26 + t * 0.21) * 1.5 + sin (z * 0.11 + 1.0) * 0.6,
+                   cos (z * 0.19 + t * 0.17) * 0.8);
+}
+
+float dracoHex (float2 p, float r)
+{
+    p = abs (p);
+    return max (dot (p, float2 (0.8660254, 0.5)), p.y) - r;
+}
+
+// mat: 0 metal · 1 cordão de energia · 2 anel holográfico
+float dracoMap (float3 p, float t, thread int& mat, thread float& segId)
+{
+    float2 c = dracoPath (p.z, t);
+    float3 q = float3 (p.xy - c, p.z);
+    segId = floor (q.z / kDracoSeg);
+    float zz = q.z - (segId + 0.5) * kDracoSeg;
+    float2 xy = q.xy;
+
+    // cordão de energia contínuo
+    float cord = length (xy) - 0.075;
+    // corpo da vértebra (cilindro arredondado)
+    float centrum = max (length (xy) - 0.17, abs (zz) - 0.13) - 0.02;
+    // anel hexagonal (oco) com bisel
+    float hx = dracoHex (xy, 0.30);
+    float ring = max (max (hx, -(dracoHex (xy, 0.20))), abs (zz) - 0.035) - 0.008;
+    // espinho dorsal (lâmina que aponta para trás)
+    float3 sp = float3 (xy.x, xy.y, zz);
+    float h = clamp ((sp.y - 0.25) / 0.38, 0.0, 1.0);
+    float blade = max (max (abs (sp.x) - 0.018 * (1.0 - h), abs (sp.z + h * 0.16) - 0.06 * (1.0 - h * 0.85)), max (0.25 - sp.y, sp.y - 0.63));
+    // costelas: duas lâminas curvas para os lados e para baixo
+    float3 rq = float3 (abs (xy.x), xy.y, zz);
+    float ribs = rpCapsule (rq, float3 (0.22, -0.02, 0.0), float3 (0.46, -0.22, -0.05), 0.022 * 1.0);
+    ribs = min (ribs, rpCapsule (rq, float3 (0.46, -0.22, -0.05), float3 (0.50, -0.46, -0.10), 0.014));
+    float metal = min (min (centrum, ring), min (blade, ribs));
+    metal = rpSmin (metal, centrum, 0.03);
+
+    // anéis holográficos: um em cada 9 vértebras, a rodar
+    float holo = 1.0e9;
+    if (fmod (abs (segId), 9.0) < 0.5)
+    {
+        float2 hq = rot2 (t * 0.6 + segId) * xy;
+        holo = length (float2 (length (hq) - 0.72, zz)) - 0.006;
+    }
+
+    float d = min (min (metal, cord), holo);
+    mat = (d == cord) ? 1 : ((d == holo) ? 2 : 0);
+    return d * 0.6;    // o caminho curva: passos mais curtos
+}
+
+float3 dracoEnv (float3 d, constant float* U, constant float4* C, int pal, float hue)
+{
+    float3 a = palette (C, U, 0.70, pal, hue);
+    float3 b = palette (C, U, 0.35, pal, hue);
+    float3 c = mix (float3 (0.005, 0.006, 0.015), b * 0.12, float3 (smoothstep (-0.4, 0.6, d.y)));
+    c += a * pow (max (dot (d, normalize (float3 (-0.6, 0.5, 0.3))), 0.0), 8.0) * 1.2;
+    c += float3 (0.8, 0.9, 1.0) * pow (max (dot (d, normalize (float3 (0.7, 0.4, -0.4))), 0.0), 20.0) * 1.5;
+    c += b * exp (-abs (d.y + 0.15) * 14.0) * 0.4;   // horizonte de néon
+    return c;
+}
+
+float3 sceneDraco (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
+{
+    float t = U[0];
+    float beat = U[11] * U[20];
+    float2 sp = float2 (p.x, -p.y);
+    int perf = int (U[55] + 0.5);
+    float3 neonA = palette (C, U, 0.70, pal, hue);
+    float3 neonB = palette (C, U, 0.40, pal, hue);
+
+    // câmara: voa ao lado da espinha e olha um pouco à frente
+    float travel = t * 0.55 + U[25] * 0.6;
+    float side = 2.3 - U[16] * 0.9;
+    float orbit = 0.6 * sin (t * 0.05) + U[17] * 1.4;
+    float2 pc = dracoPath (travel, t);
+    float3 target = float3 (dracoPath (travel + 3.5, t), travel + 3.5);
+    float3 ro = float3 (pc.x + cos (orbit) * side, pc.y + 0.55 + (U[48] - 0.25) * 1.5 + sin (orbit) * 0.4, travel - 1.2);
+    float3 rt, up;
+    float3 rd = kitRay (ro, target, sp, 1.6, rt, up);
+
+    // --- fundo: vazio, constelação do Dragão, grelha holográfica -------------
+    float3 col = dracoEnv (rd, U, C, pal, hue) * 0.5;
+    {
+        // estrelas
+        float2 sd = float2 (atan2 (rd.x, rd.z), rd.y) * 90.0;
+        float2 scell = floor (sd);
+        float sh = hash21 (scell);
+        float2 sf = fract (sd) - 0.5;
+        col += float3 (0.8, 0.9, 1.0) * step (0.97, sh) * exp (-dot (sf, sf) * 60.0) * 0.9;
+        // constelação: 9 estrelas ligadas, numa zona fixa do céu
+        float2 cs = float2 (atan2 (rd.x, rd.z), rd.y) * 3.0;
+        float lines = 0.0, stars = 0.0;
+        float2 prev = float2 (0.0);
+        for (int i = 0; i < 9; ++i)
+        {
+            float fi = float (i);
+            float2 s0 = float2 (-1.6 + fi * 0.42 + 0.25 * sin (fi * 2.3), 1.3 + 0.35 * sin (fi * 1.7) + 0.2 * cos (fi * 3.1));
+            stars += exp (-dot (cs - s0, cs - s0) * 900.0) * (0.6 + 0.4 * specAt (S, fi / 9.0));
+            if (i > 0)
+            {
+                float2 pa = cs - prev, ba = s0 - prev;
+                float hh = clamp (dot (pa, ba) / dot (ba, ba), 0.0, 1.0);
+                lines += exp (-sq (length (pa - ba * hh) / 0.006));
+            }
+            prev = s0;
+        }
+        col += neonA * (lines * 0.25 + stars * 1.6);
+        // grelha holográfica lá em baixo
+        float planeY = -2.2;
+        if (rd.y < -0.01)
+        {
+            float tp = (planeY - ro.y) / rd.y;
+            float3 gp = ro + rd * tp;
+            float2 gl = abs (fract (gp.xz * 0.5) - 0.5);
+            float grid = exp (-min (gl.x, gl.y) * 60.0 / (1.0 + tp * 0.05));
+            float scan = exp (-sq (fract (gp.z * 0.05 - t * 0.2) - 0.5) * 80.0);
+            float fade = exp (-tp * 0.06);
+            col += neonB * grid * fade * (0.35 + 0.8 * U[6]) + neonA * scan * fade * 0.3 * grid;
+        }
+    }
+
+    // --- raymarching da criatura ---------------------------------------------
+    const int maxSteps = perf == 0 ? 60 : 100;
+    float tt = 0.05;
+    int mat = 0;
+    float segId = 0.0;
+    bool hit = false;
+    float glowCord = 0.0, glowHolo = 0.0;
+    for (int i = 0; i < 100; ++i)
+    {
+        if (i >= maxSteps)
+            break;
+        float3 pos = ro + rd * tt;
+        float d = dracoMap (pos, t, mat, segId);
+        float2 c = dracoPath (pos.z, t);
+        float dc = length (pos.xy - c);
+        glowCord += exp (-dc * 18.0) * 0.012;
+        if (mat == 2)
+            glowHolo += exp (-d * 120.0) * 0.05;
         if (d < 0.0006 * (1.0 + tt))
         {
             hit = true;
             break;
         }
-        tt += d * 0.8;
-        if (tt > tEnd)
+        tt += d;
+        if (tt > 22.0)
             break;
     }
-    if (!hit)
-        return col;
+    // pulso que corre pela espinha em cada beat
+    float pulseZ = travel + 6.0 - fract (U[24]) * 10.0;
 
-    float3 pos = ro + rd * tt;
-    const float2 k2 = float2 (1.0, -1.0);
-    const float ne = 0.0012;
-    float3 n = normalize (k2.xyy * mercMap (pos + k2.xyy * ne, B, k, t, ripple) +
-                          k2.yyx * mercMap (pos + k2.yyx * ne, B, k, t, ripple) +
-                          k2.yxy * mercMap (pos + k2.yxy * ne, B, k, t, ripple) +
-                          k2.xxx * mercMap (pos + k2.xxx * ne, B, k, t, ripple));
-    // oclusão ambiente (vales escuros onde as gotas se fundem)
-    float ao = 0.0;
-    for (int i = 1; i <= 5; ++i)
+    float3 cordC = mix (neonA, float3 (1.0), float3 (0.25));
+    col += cordC * glowCord * (0.5 + 1.2 * U[4] + 1.5 * beat);
+    col += neonB * glowHolo * (0.6 + 1.5 * U[8]);
+
+    if (hit)
     {
-        float h = 0.03 * float (i);
-        ao += (h - mercMap (pos + n * h, B, k, t, ripple)) / exp2 (float (i));
-    }
-    ao = clamp (1.0 - 3.0 * ao, 0.0, 1.0);
-
-    float3 v = -rd;
-    float ndv = max (dot (n, v), 0.0);
-    float3 r = reflect (rd, n);
-    float3 env = kitEnv (r, U, C, pal, hue);
-    // o chão também aparece refletido nas gotas
-    if (r.y < 0.0)
-        env = mix (env, palette (C, U, 0.02, pal, hue) * 0.05 + palette (C, U, 0.6, pal, hue) * 0.06, float3 (1.0 - smoothstep (-0.3, 0.0, r.y)));
-    float3 F0 = mix (float3 (0.9), palette (C, U, 0.5, pal, hue), float3 (0.3));
-    float3 F = F0 + (1.0 - F0) * pow (1.0 - ndv, 5.0);
-    float3 film = kitThinFilm (ndv, t * 0.03 + U[9] * 0.4, U, C, pal, hue);
-    float3 c3 = env * F * mix (float3 (1.0), film, float3 (0.35 + 0.3 * pow (1.0 - ndv, 2.0)));
-    c3 *= 0.35 + 0.65 * ao;
-    // brilho a pulsar dentro dos vales com cada beat
-    c3 += palette (C, U, 0.75, pal, hue) * (1.0 - ao) * beat * 0.8;
-    return c3;
-}
-// ===========================================================================
-// 14 — Giroscópio: uma esfera armilar de ouro. Quatro anéis com marcas
-//      gravadas giram em eixos diferentes à volta de um núcleo de plasma que
-//      é a única luz da cena (as faces de dentro dos anéis acendem-se, com
-//      sombras suaves). Cada anel tem um fio de luz embutido que corre com o
-//      espetro; três pequenos planetas viajam nos anéis. Os graves aceleram o
-//      giro e incham o núcleo, os beats acendem-no, os acentos baralham os eixos.
-// ===========================================================================
-struct GyroHit
-{
-    float d;
-    int mat;       // 0..3 anel · 4 núcleo · 5 planeta
-    float3 local;  // ponto nas coordenadas do anel atingido
-};
-
-float3 gyroLocal (float3 p, int i, float t, float spin, float seed)
-{
-    float fi = float (i);
-    float a = t * (0.23 + 0.11 * fi) * (i % 2 == 0 ? 1.0 : -1.0) + spin * (1.0 + 0.4 * fi) + seed * (0.7 + fi);
-    float b = t * (0.17 - 0.03 * fi) + fi * 0.9 + seed * 0.5;
-    float3 q = rpRotX (p, a);
-    q = rpRotY (q, b);
-    q = float3 (q.x, q.y * cos (fi * 0.8) - q.z * sin (fi * 0.8), q.y * sin (fi * 0.8) + q.z * cos (fi * 0.8));
-    return q;
-}
-
-float gyroRing (float3 q, float R, float h)
-{
-    float2 d2 = float2 (length (q.xz) - R, q.y);
-    float2 w = abs (d2) - float2 (0.03, h);
-    float d = length (max (w, float2 (0.0))) + min (max (w.x, w.y), 0.0) - 0.004;
-    // marcas gravadas (relevo) de 10 em 10 graus
-    float a = atan2 (q.z, q.x);
-    float tick = smoothstep (0.92, 1.0, abs (cos (a * 18.0)));
-    return d - tick * 0.0025;
-}
-
-GyroHit gyroMap (float3 p, float t, float spin, float seed, float coreR)
-{
-    GyroHit h;
-    h.d = 1.0e9;
-    h.mat = 0;
-    h.local = p;
-    for (int i = 0; i < 4; ++i)
-    {
-        float fi = float (i);
-        float R = 1.05 - 0.17 * fi;
-        float3 q = gyroLocal (p, i, t, spin, seed);
-        float d = gyroRing (q, R, 0.085 - 0.012 * fi);
-        if (d < h.d)
+        float3 pos = ro + rd * tt;
+        const float2 k2 = float2 (1.0, -1.0);
+        const float ne = 0.0012;
+        int m2;
+        float s2;
+        float3 n = normalize (k2.xyy * dracoMap (pos + k2.xyy * ne, t, m2, s2) +
+                              k2.yyx * dracoMap (pos + k2.yyx * ne, t, m2, s2) +
+                              k2.yxy * dracoMap (pos + k2.yxy * ne, t, m2, s2) +
+                              k2.xxx * dracoMap (pos + k2.xxx * ne, t, m2, s2));
+        float3 v = -rd;
+        float ndv = max (dot (n, v), 0.0);
+        float e = specAt (S, fract (segId * 0.071 + 0.5));
+        float pulse = exp (-sq ((pos.z - pulseZ) / 0.6)) * beat;
+        float3 c3;
+        if (mat == 1)
         {
-            h.d = d;
-            h.mat = i;
-            h.local = q;
+            c3 = cordC * (1.5 + 2.5 * e + 4.0 * pulse);
         }
-        // planetas nos anéis 0, 1 e 2
-        if (i < 3)
+        else if (mat == 2)
         {
-            float ph = t * (0.4 + 0.15 * fi) + fi * 2.0;
-            float3 pc = float3 (cos (ph) * R, 0.0, sin (ph) * R);
-            float dp = length (q - pc) - (0.06 - 0.01 * fi);
-            if (dp < h.d)
+            c3 = neonB * 2.0;
+        }
+        else
+        {
+            // metal escuro com reflexos de néon + oclusão
+            float ao = 0.0;
+            for (int i = 1; i <= 4; ++i)
             {
-                h.d = dp;
-                h.mat = 5;
-                h.local = q - pc;
+                float hgt = 0.03 * float (i);
+                int m3;
+                float s3;
+                ao += (hgt - dracoMap (pos + n * hgt, t, m3, s3) / 0.6) / exp2 (float (i));
             }
+            ao = clamp (1.0 - 3.0 * ao, 0.0, 1.0);
+            float3 env = dracoEnv (reflect (rd, n), U, C, pal, hue);
+            float fres = 0.08 + 0.92 * pow (1.0 - ndv, 5.0);
+            float3 base = float3 (0.035, 0.038, 0.045);
+            float3 L = normalize (float3 (-0.6, 0.5, 0.3));
+            c3 = base * (0.2 + 1.2 * max (dot (n, L), 0.0)) + env * fres * 0.7;
+            c3 *= 0.35 + 0.65 * ao;
+            // juntas a acender: arestas do anel hexagonal e pontas dos espinhos
+            float2 cc = dracoPath (pos.z, t);
+            float2 xy = pos.xy - cc;
+            float zz = (pos.z) - (floor (pos.z / kDracoSeg) + 0.5) * kDracoSeg;
+            float edge = exp (-sq (dracoHex (xy, 0.30) / 0.012)) * exp (-sq ((abs (zz) - 0.035) / 0.01));
+            float tip = smoothstep (0.5, 0.62, xy.y);
+            float seam = exp (-sq (abs (zz) - 0.13) / 0.0002) * step (length (xy), 0.2);
+            c3 += neonA * (edge * (0.3 + 2.5 * e) + tip * (0.4 + 1.5 * e) + seam * 0.8) * (1.0 + 3.0 * pulse);
+            c3 += cordC * pulse * 0.6;
         }
+        float fog = 1.0 - exp (-tt * 0.07);
+        col = mix (c3, col, float3 (fog));
     }
-    // núcleo de plasma (com a superfície a ferver)
-    float n = vnoise (p.xy * 6.0 + t * 0.7) + vnoise (p.yz * 6.0 - t * 0.5);
-    float dc = length (p) - coreR - (n - 1.0) * 0.025;
-    if (dc < h.d)
-    {
-        h.d = dc;
-        h.mat = 4;
-        h.local = p;
-    }
-    return h;
+    // poeira de dados a passar
+    col += kitDust (sp, t * 1.4, U[25] * 0.5, U, S, C, pal, hue) * 0.6;
+    return max (hueRotate (col, U[21] * 6.2831853), float3 (0.0));
+}
+// ===========================================================================
+//  3 — IMAGEM (efeitos 3D reais)
+//  A imagem colada/arrastada é transformada numa superfície 3D com luz,
+//  sombras e profundidade. Seis tratamentos (controlo "Imagem"):
+//    0 Relevo 3D  a imagem vira um baixo-relevo: o que é claro sobe, com luz
+//                 rasante que passeia, sombras suaves e oclusão
+//    1 Janela     fotografia viva: a câmara balança e as camadas da imagem
+//                 mexem-se com parallax verdadeiro (ganha profundidade)
+//    2 Blocos     a imagem feita de colunas/pixels 3D; cada coluna sobe com a
+//                 sua banda do espetro
+//    3 Tecido     a imagem impressa num pano que ondula com os graves
+//    4 Túnel      a imagem forra as paredes de um túnel infinito
+//    5 Esfera     a imagem embrulhada num planeta que roda, com luz e halo
+//  Controlos: Distorção = profundidade · Rotação = câmara · Inclinação = ângulo
+//  · Zoom = distância · Tingir = paleta · Matiz · Reação ao beat
+// ===========================================================================
+float imgLuma (float3 c)
+{
+    return dot (c, float3 (0.2126, 0.7152, 0.0722));
 }
 
-float3 sceneGyro (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
+// Cor da imagem num ponto do plano (x em [-A/2, A/2], y em [-0.5, 0.5]; A = proporção)
+float3 imgPlane (texture2d<float> img, sampler smp, float2 xy, float A)
+{
+    return img.sample (smp, float2 (xy.x / A + 0.5, 0.5 - xy.y)).rgb;
+}
+
+// Altura do relevo (0..1) — média de 5 amostras para não ficar "granulado"
+float imgHeight (texture2d<float> img, sampler smp, float2 xy, float A, int mode, float t,
+                 constant float* U, constant float* S)
+{
+    if (mode == 2)
+    {
+        // blocos: grelha de células; cada coluna = luminância + banda do espetro
+        const float N = 42.0;
+        float2 cell = (floor (xy * N) + 0.5) / N;
+        float l = imgLuma (imgPlane (img, smp, cell, A));
+        float band = specAt (S, fract (hash21 (floor (xy * N)) * 0.7 + (cell.x / A + 0.5) * 0.3));
+        return l * 0.6 + band * 0.55 * U[20] + 0.02;
+    }
+    float o = 0.004;
+    float l = imgLuma (imgPlane (img, smp, xy, A)) * 0.4;
+    l += imgLuma (imgPlane (img, smp, xy + float2 (o, 0.0), A)) * 0.15;
+    l += imgLuma (imgPlane (img, smp, xy - float2 (o, 0.0), A)) * 0.15;
+    l += imgLuma (imgPlane (img, smp, xy + float2 (0.0, o), A)) * 0.15;
+    l += imgLuma (imgPlane (img, smp, xy - float2 (0.0, o), A)) * 0.15;
+    if (mode == 3)
+    {
+        // tecido: ondas que atravessam o pano (graves) + um pouco de relevo
+        float w = sin (xy.x * 5.0 + t * 1.3) * 0.35 + sin (xy.y * 6.0 - t * 1.1 + xy.x * 2.0) * 0.3 +
+                  sin ((xy.x + xy.y) * 11.0 + t * 2.0) * 0.12 * U[7];
+        return 0.5 + w * (0.4 + 0.9 * U[6]) + (l - 0.5) * 0.15;
+    }
+    return l;
+}
+
+// Inverso do tonemap ACES do passo 2 (à exposição por defeito) e compensação
+// do feedback: a imagem fica com as cores originais do ficheiro.
+float3 imgCompensate (float3 c, constant float* U)
+{
+    float3 y = clamp (c, float3 (0.0), float3 (0.97));
+    float3 a = 2.43 * y - 2.51;
+    float3 b = 0.59 * y - 0.03;
+    float3 cc = 0.14 * y;
+    float3 x = (-b - sqrt (max (b * b - 4.0 * a * cc, float3 (0.0)))) / (2.0 * a);
+    float3 lin = x / (1.72 * 0.62);
+    float frameScale = max (clamp (U[1], 0.0, 0.1) * 60.0, 0.01);
+    float keep = pow (max (0.985 * clamp (U[15], 0.0, 1.0) * (1.0 - 0.75 * clamp (U[49], 0.0, 1.0)), 0.0001), frameScale);
+    float inject = 0.25 + 0.75 * (1.0 - keep);
+    return lin * (1.0 - keep) / inject;
+}
+
+float3 sceneImage3D (float2 uv, float2 p, float aspect, constant float* U, constant float* S,
+                     texture2d<float> img, sampler smp, int pal, float hue, constant float4* C)
 {
     float t = U[0];
     float beat = U[11] * U[20];
-    float bass = U[6];
+    float A = max (U[40], 0.1);                 // proporção da imagem
+    int mode = int (U[41] + 0.5);
+    bool hasImg = U[42] > 0.5;
     float2 sp = float2 (p.x, -p.y);
-    float spin = U[25] * 0.6;                      // fase dos graves: os graves aceleram o giro
-    float seed = U[27];
-    float coreR = 0.22 + 0.06 * bass + 0.04 * beat;
+    int perf = int (U[55] + 0.5);
+    float depth = 0.05 + 0.25 * U[18] + 0.04 * U[6];      // Distorção = profundidade
+    float3 c = float3 (0.0);
 
-    float camA = t * 0.05 + U[17] * 1.2;
-    float camP = 0.15 + (U[48] - 0.25) * 0.9;
-    float dist = 4.9 - U[16] * 1.0;
-    float3 ro = float3 (sin (camA) * cos (camP), sin (camP), cos (camA) * cos (camP)) * dist;
-    float3 rt, up;
-    float3 rd = kitRay (ro, float3 (0.0), sp, 1.9, rt, up);
+    // fundo: estúdio escuro com pó
+    float3 bg = kitEnv (normalize (float3 (sp, -1.0)), U, C, pal, hue) * 0.15 + kitDust (sp, t, 0.0, U, S, C, pal, hue) * 0.5;
 
-    float3 coreCol = palette (C, U, 0.78 + 0.05 * sin (t * 0.3), pal, hue);
-    float3 col = kitEnv (rd, U, C, pal, hue) * 0.12;
-    col += kitDust (sp, t, U[25] * 0.1, U, S, C, pal, hue) * 0.6;
+    if (!hasImg)
+        return bg;
 
-    float bb = dot (ro, rd);
-    float disc = bb * bb - (dot (ro, ro) - 1.25 * 1.25);
-    float glow = 0.0;
-    bool hit = false;
-    GyroHit hh;
-    hh.mat = 0;
-    hh.local = float3 (0.0);
-    float tt = 0.0;
-    if (disc > 0.0)
+    if (mode <= 3)
     {
-        tt = max (0.0, -bb - sqrt (disc));
-        float tEnd = -bb + sqrt (disc);
-        const int maxSteps = U[55] < 0.5 ? 48 : 80;   // modo Eco: menos passos
-        for (int i = 0; i < 80; ++i)
+        // ---- superfície de alturas (relevo, janela, blocos, tecido) ---------
+        // a imagem é um plano em z = 0 (de frente para a câmara); as alturas sobem para +z
+        float fit = max (A / max (aspect, 0.1), 1.0);       // a imagem cabe no ecrã
+        float camR = (mode == 1 ? 2.0 : 2.15) * fit - U[16] * 0.7;
+        float yaw = (mode == 1 ? 0.10 * sin (t * 0.37) : 0.35 * sin (t * 0.11)) + U[17] * 0.8;
+        float pitch = (mode == 1 ? 0.06 * sin (t * 0.29) : -0.25) + (U[48] - 0.25) * 1.2;
+        if (mode == 3)
+            pitch -= 0.2;
+        float3 ro = float3 (sin (yaw) * cos (pitch), sin (pitch), cos (yaw) * cos (pitch)) * camR;
+        float3 rt, up;
+        float3 rd = kitRay (ro, float3 (0.0), sp, 1.8, rt, up);
+        float dep = (mode == 1) ? depth * 1.6 : (mode == 3 ? 0.12 + 0.1 * U[18] : depth);
+        if (mode == 1)
+            dep = -dep;     // janela: o claro fica mais perto
+
+        // caixa: [-A/2, A/2] x [-0.5, 0.5] x [min(0,dep), max(0,dep)]
+        float zLo = min (0.0, dep), zHi = max (0.0, dep);
+        float3 bmin = float3 (-A * 0.5, -0.5, zLo - 0.001);
+        float3 bmax = float3 (A * 0.5, 0.5, zHi + 0.001);
+        float3 inv = 1.0 / rd;
+        float3 t0 = (bmin - ro) * inv, t1 = (bmax - ro) * inv;
+        float3 tmin = min (t0, t1), tmax = max (t0, t1);
+        float tn = max (max (tmin.x, tmin.y), tmin.z);
+        float tf = min (min (tmax.x, tmax.y), tmax.z);
+        if (tf <= max (tn, 0.0))
+            return bg;
+        tn = max (tn, 0.0);
+
+        // marcha linear + refinamento binário
+        const int steps = perf == 0 ? 48 : (mode == 2 ? 140 : 96);
+        float dt = (tf - tn) / float (steps);
+        float tt = tn;
+        bool hit = false;
+        float prevT = tn;
+        for (int i = 0; i < 140; ++i)
         {
-            if (i >= maxSteps)
+            if (i >= steps)
                 break;
             float3 pos = ro + rd * tt;
-            hh = gyroMap (pos, t, spin, seed, coreR);
-            glow += exp (-max (length (pos) - coreR, 0.0) * 7.0) * 0.022;
-            if (hh.d < 0.0005 * (1.0 + tt))
+            float h = imgHeight (img, smp, pos.xy, A, mode, t, U, S) * dep;
+            if ((dep >= 0.0 && pos.z <= h) || (dep < 0.0 && pos.z <= h))
             {
                 hit = true;
                 break;
             }
-            tt += hh.d * 0.85;
-            if (tt > tEnd)
-                break;
+            prevT = tt;
+            tt += dt;
         }
-    }
-    // halo do núcleo (luz no ar)
-    float closest = length (cross (rd, -ro));     // distância do raio ao centro
-    float halo = exp (-closest * 3.5) * 0.18 + exp (-closest * 12.0) * 0.35;
-    if (hit)
-        halo *= step (dot (-ro, rd), tt);          // o halo só aparece se o centro estiver à frente do ponto atingido
-    col += coreCol * (glow * (0.6 + U[4]) + halo * (0.5 + 0.8 * beat + 0.6 * bass));
-
-    if (!hit)
-        return col;
-
-    float3 pos = ro + rd * tt;
-    const float2 k2 = float2 (1.0, -1.0);
-    const float ne = 0.001;
-    float3 n = normalize (k2.xyy * gyroMap (pos + k2.xyy * ne, t, spin, seed, coreR).d +
-                          k2.yyx * gyroMap (pos + k2.yyx * ne, t, spin, seed, coreR).d +
-                          k2.yxy * gyroMap (pos + k2.yxy * ne, t, spin, seed, coreR).d +
-                          k2.xxx * gyroMap (pos + k2.xxx * ne, t, spin, seed, coreR).d);
-    float3 v = -rd;
-    float ndv = max (dot (n, v), 0.0);
-
-    if (hh.mat == 4)
-    {
-        // núcleo: plasma a ferver, branco no centro
-        float n1 = vnoise (pos.xy * 9.0 + t * 1.3) * vnoise (pos.zy * 7.0 - t);
-        float3 c3 = mix (coreCol, float3 (1.0), float3 (0.15 + 0.45 * n1 * n1));
-        c3 *= 0.55 + 1.2 * beat + 0.7 * n1 + 1.0 * pow (1.0 - ndv, 2.0);
-        return col + c3;
-    }
-
-    // luz do núcleo: vem do centro, com sombra suave (os outros anéis tapam-na)
-    float3 L = normalize (-pos);
-    float distL = length (pos);
-    float sh = 1.0;
-    {
-        float st = 0.03;
-        for (int i = 0; i < 14; ++i)
+        if (!hit)
+            return bg;
+        float a0 = prevT, a1 = tt;
+        for (int i = 0; i < 6; ++i)
         {
-            float3 sp3 = pos + L * st;
-            float h = gyroMap (sp3, t, spin, seed, coreR).d;
-            if (st > distL - coreR - 0.02)
-                break;
-            sh = min (sh, 10.0 * h / st);
-            st += clamp (h, 0.02, 0.15);
-            if (sh < 0.01)
-                break;
+            float m = 0.5 * (a0 + a1);
+            float3 pos = ro + rd * m;
+            float h = imgHeight (img, smp, pos.xy, A, mode, t, U, S) * dep;
+            if (pos.z <= h)
+                a1 = m;
+            else
+                a0 = m;
         }
-        sh = clamp (sh, 0.0, 1.0);
+        float3 pos = ro + rd * a1;
+        float2 xy = pos.xy;
+        // normal pelo gradiente das alturas
+        float e = mode == 2 ? 0.0035 : 0.003;
+        float hx = (imgHeight (img, smp, xy + float2 (e, 0.0), A, mode, t, U, S) - imgHeight (img, smp, xy - float2 (e, 0.0), A, mode, t, U, S)) * dep / (2.0 * e);
+        float hy = (imgHeight (img, smp, xy + float2 (0.0, e), A, mode, t, U, S) - imgHeight (img, smp, xy - float2 (0.0, e), A, mode, t, U, S)) * dep / (2.0 * e);
+        float3 n = normalize (float3 (-hx, -hy, 1.0));
+        float3 albedo = mode == 2 ? imgPlane (img, smp, (floor (xy * 42.0) + 0.5) / 42.0, A) : imgPlane (img, smp, xy, A);
+
+        // luz rasante que passeia; nos beats um flash
+        float la = t * 0.25;
+        float3 L = normalize (float3 (cos (la) * 0.8, sin (la) * 0.6 + 0.3, 0.55));
+        float diff = max (dot (n, L), 0.0);
+        // sombra suave pela superfície de alturas
+        float sh = 1.0;
+        if (perf != 0 && mode != 1)
+        {
+            float st = 0.01;
+            for (int i = 0; i < 16; ++i)
+            {
+                float3 q = pos + L * st;
+                if (q.z > zHi)
+                    break;
+                float h = imgHeight (img, smp, q.xy, A, mode, t, U, S) * dep;
+                sh = min (sh, clamp ((q.z - h) * 20.0 / st, 0.0, 1.0));
+                st += 0.015;
+            }
+        }
+        float3 env = kitEnv (reflect (rd, n), U, C, pal, hue);
+        float fres = pow (1.0 - max (dot (n, -rd), 0.0), 5.0);
+        float spec = pow (max (dot (reflect (-L, n), -rd), 0.0), 40.0);
+        float lightK = (mode == 1) ? 0.35 : 1.0;              // janela: quase a foto original
+        c = albedo * mix (float3 (1.0), float3 (0.25 + 1.05 * diff * sh), float3 (lightK));
+        c += (env * fres * 0.6 + float3 (1.0) * spec * sh * 0.25) * lightK;
+        c += albedo * beat * 0.25;
+        if (mode == 2)
+        {
+            // topo das colunas acende com a banda
+            float top = smoothstep (0.6, 0.95, n.z);
+            c += palette (C, U, 0.75, pal, hue) * (1.0 - top) * 0.08;
+        }
+        // bordas da imagem a desvanecer
+        float2 edge = float2 (A * 0.5, 0.5) - abs (xy);
+        c *= smoothstep (0.0, 0.01, min (edge.x, edge.y));
     }
-    float diff = max (dot (n, L), 0.0);
-    float atten = (1.4 + 2.0 * beat + bass) / (1.0 + distL * distL * 2.5);
-    float specC = pow (max (dot (reflect (-L, n), v), 0.0), 40.0);
-
-    float3 gold = palette (C, U, 0.50, pal, hue);
-    float3 F0 = (hh.mat == 5) ? palette (C, U, 0.25, pal, hue) : gold;
-    float3 F = F0 + (1.0 - F0) * pow (1.0 - ndv, 5.0);
-    float3 env = kitEnv (reflect (rd, n), U, C, pal, hue);
-    // luz de estúdio fraca (para o metal não ficar preto onde não reflete nada)
-    float3 Lk = normalize (float3 (-0.55, 0.75, 0.45));
-    float keyD = max (dot (n, Lk), 0.0);
-    float3 c3 = env * F * 0.6;
-    c3 += F0 * (kitEnv (n, U, C, pal, hue) * 0.8 + 0.06 + 0.25 * keyD);   // metal escovado: luz difusa
-    c3 += coreCol * F0 * (diff * 1.1 + specC * 2.0) * atten * sh;
-
-    if (hh.mat < 4)
+    else if (mode == 4)
     {
-        // fio de luz embutido a meio da face de fora do anel
-        float3 q = hh.local;
-        float fi = float (hh.mat);
-        float h = 0.085 - 0.012 * fi;
-        float a = atan2 (q.z, q.x);
-        float outer = smoothstep (0.0, 0.01, length (q.xz) - (1.05 - 0.17 * fi));
-        float inlay = exp (-sq (q.y / (h * 0.12))) * outer;
-        float e = specAt (S, fract (a / 6.2831853 + t * 0.05 + fi * 0.13));
-        float run = 0.5 + 0.5 * sin (a * 6.0 - t * (2.0 + fi) + fi);
-        c3 += palette (C, U, 0.75 + fi * 0.05, pal, hue) * inlay * (0.7 + 2.4 * e * e + 0.8 * run * U[7]);
+        // ---- túnel forrado com a imagem ---------------------------------------
+        float travel = t * 0.25 + U[25] * 0.4;
+        float2 q = rot2 (t * 0.05 + U[17] * 2.0) * sp;
+        float3 rd = normalize (float3 (q, 0.9 - U[16] * 0.4));
+        float r = length (rd.xy);
+        float tw = 1.0 / max (r, 0.001);                      // parede do cilindro de raio 1
+        float3 hp = rd * tw;
+        float ang = atan2 (hp.y, hp.x);
+        float2 tuv = float2 (ang / 6.2831853 * 3.0, hp.z * 0.35 / A + travel);
+        // cada "anel" do túnel é uma moldura (sampler em espelho = sem costuras)
+        float3 albedo = img.sample (smp, tuv).rgb;
+        float ring = fract (hp.z * 0.35 + travel);
+        float rib = exp (-sq ((ring - 0.5) / 0.015)) * 0.6;
+        float fog = exp (-hp.z * 0.12);
+        float light = 0.35 + 0.65 * exp (-hp.z * 0.08);
+        c = albedo * light * fog + palette (C, U, 0.7, pal, hue) * rib * fog * (0.3 + 1.2 * specAt (S, fract (ang / 6.2831853 + 0.5)));
+        c += albedo * beat * 0.2 * fog;
+        c += bg * (1.0 - fog);
     }
-    return c3;
+    else
+    {
+        // ---- esfera: a imagem embrulhada num planeta --------------------------
+        float spin = t * 0.08 + U[25] * 0.15 + U[17] * 2.0;
+        float dist = 3.9 - U[16] * 1.1;
+        float camP = (U[48] - 0.25) * 1.2;
+        float3 ro = float3 (0.0, sin (camP), cos (camP)) * dist;
+        float3 rt, up;
+        float3 rd = kitRay (ro, float3 (0.0), sp, 1.8, rt, up);
+        float R = 0.85 + 0.03 * beat;
+        float2 hh = float2 (-1.0);
+        {
+            float b = dot (ro, rd);
+            float hd = b * b - (dot (ro, ro) - R * R);
+            if (hd > 0.0)
+                hh = float2 (-b - sqrt (hd), -b + sqrt (hd));
+        }
+        float3 L = normalize (float3 (-0.6, 0.4, 0.7));
+        c = bg;
+        // halo à volta
+        float closest = length (cross (rd, -ro));
+        c += palette (C, U, 0.62, pal, hue) * exp (-max (closest - R, 0.0) * 14.0) * 0.35 * (0.6 + U[4]);
+        if (hh.x > 0.0)
+        {
+            float3 pos = ro + rd * hh.x;
+            float3 n = normalize (pos);
+            float3 q = float3 (cos (spin) * n.x - sin (spin) * n.z, n.y, sin (spin) * n.x + cos (spin) * n.z);
+            float u = atan2 (q.x, q.z) / 6.2831853 + 0.5;
+            float v = acos (clamp (q.y, -1.0, 1.0)) / 3.14159265;
+            float2 suv = float2 (u * 2.0, v);                     // 2 voltas: a imagem não estica tanto
+            float3 albedo = img.sample (smp, suv).rgb;
+            // relevo pela luminância
+            float e = 0.004;
+            float lx = imgLuma (img.sample (smp, suv + float2 (e, 0.0)).rgb) - imgLuma (img.sample (smp, suv - float2 (e, 0.0)).rgb);
+            float ly = imgLuma (img.sample (smp, suv + float2 (0.0, e)).rgb) - imgLuma (img.sample (smp, suv - float2 (0.0, e)).rgb);
+            float3 tA = normalize (cross (float3 (0.0, 1.0, 0.0), n) + float3 (1.0e-4));
+            float3 tB = cross (n, tA);
+            float3 nb = normalize (n - (tA * lx + tB * ly) * (2.0 + 8.0 * U[18]));
+            float diff = max (dot (nb, L), 0.0);
+            float fres = pow (1.0 - max (dot (n, -rd), 0.0), 3.0);
+            c = albedo * (0.12 + 1.0 * diff) + kitEnv (reflect (rd, nb), U, C, pal, hue) * fres * 0.4;
+            c += palette (C, U, 0.62, pal, hue) * fres * 0.4;
+            c += albedo * beat * 0.2;
+        }
+    }
+
+    // Matiz e Tingir
+    c = max (hueRotate (c, U[21] * 6.2831853), float3 (0.0));
+    float lum = imgLuma (c);
+    float3 tinted = paletteRaw (C, lum * 0.85 + 0.05, pal, 0.0) * (0.3 + 0.9 * lum);
+    c = mix (c, tinted, float3 (clamp (U[46], 0.0, 1.0)));
+    return imgCompensate (c, U);
 }
 // Escolhe a cena pelo número
 float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
@@ -1600,33 +1391,10 @@ float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
                    constant float4* R, constant float4* C, int pal, float hue,
                    texture2d<float> img, sampler smp, constant float4* V)
 {
-    // 0.0.9: 13 cenas (saíram Grelha, Onda, Raiz, Tinta e Flor da Vida)
-    if (scene == 0) return sceneTunnel (p, U, S, pal, hue, C);
-    if (scene == 1) return sceneNebula (p, U, pal, hue, C);
-    if (scene == 2) return sceneOrbit (p, U, S, P, pal, hue, C);
-    if (scene == 3) return sceneTide (p, U, R, pal, hue, C);
-    if (scene == 4) return sceneGlass (p, U, S, pal, hue, C);
-    if (scene == 5) return scenePollen (p, U, S, pal, hue, C);
-    if (scene == 9) return sceneImage (uv, p, aspect, U, S, img, smp, pal, hue, C);
-    if (scene == 12) return sceneTemple (p, U, S, pal, hue, C);
-    if (scene == 13) return sceneMercury (p, U, S, pal, hue, C);
-    if (scene >= 14) return sceneGyro (p, U, S, pal, hue, C);
-
-    // geometria sagrada: inclinação 3D (U[48]) e estilo do traço (U[47])
-    float2 tp = tiltPlane (p, U[48]);
-    float3 g;
-    if (scene == 6)      g = scenePlatonic (p, U, S, pal, hue, C, V);   // já é 3D
-    else if (scene == 7) g = sceneYantra (tp, U, S, pal, hue, C);
-    else if (scene == 8) g = sceneGolden (tp, U, S, pal, hue, C);
-    else if (scene == 10) g = sceneMetatron (tp, U, S, pal, hue, C);
-    else                 g = sceneTorus (tp, U, S, pal, hue, C);
-    // fundo: anéis concêntricos ténues e raios finos (como as linhas de um
-    // mostrador) dão profundidade ao vazio sem competir com a figura
-    float br = length (tp);
-    float rings = exp (-sq ((fract (br * 9.0 - U[0] * 0.05) - 0.5) / 0.04)) * 0.018;
-    float spokes = exp (-sq (sin (atan2 (tp.y, tp.x) * 12.0) / 0.03)) * 0.012 * smoothstep (0.05, 0.3, br);
-    g += palette (C, U, 0.6, pal, hue) * (rings + spokes) * (0.4 + U[4]) * smoothstep (0.9, 0.2, length (p));
-    return styleFinish (g, tp, U);
+    if (scene == 0) return sceneNagasaki (p, U, S, pal, hue, C);
+    if (scene == 1) return sceneGaia (p, U, S, pal, hue, C);
+    if (scene == 2) return sceneDraco (p, U, S, pal, hue, C);
+    return sceneImage3D (uv, p, aspect, U, S, img, smp, pal, hue, C);
 }
 
 // ---------------------------------------------------------------------------

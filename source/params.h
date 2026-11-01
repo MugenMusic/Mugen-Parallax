@@ -97,15 +97,16 @@ struct ParamSpec
 // 0.0.10: nova cena Réptil no fim → 14 cenas
 // 0.0.11: Mercúrio, Giroscópio e Medusa no fim → 17 cenas
 // 0.0.12: saíram a Réptil e a Medusa → 15 cenas
-constexpr int kNumScenes = 15;
-constexpr int kSceneImage = 9;     // índice da cena "Imagem"
-constexpr int kSceneMercury = 13;
-constexpr int kSceneGyro = 14;
-constexpr int kFirst3DScene = 13;  // a partir daqui: cenas 3D de estúdio
-// Cenas com um "objeto" 3D (ou a Imagem): o feedback fica curto para não escorrer
-inline bool sceneIsObject (int s)
+// 0.0.13: tudo novo, só 3D → Nagasaki, Gaia, Draco e Imagem
+constexpr int kNumScenes = 4;
+constexpr int kSceneNagasaki = 0;
+constexpr int kSceneGaia = 1;
+constexpr int kSceneDraco = 2;
+constexpr int kSceneImage = 3;     // índice da cena "Imagem"
+// Todas as cenas são 3D com um "objeto": o feedback fica curto para não escorrer
+inline bool sceneIsObject (int)
 {
-	return s == kSceneImage || s >= kFirst3DScene;
+	return true;
 }
 
 // Listas de cenas antigas, para converter projetos e presets
@@ -114,7 +115,8 @@ enum class SceneList
 	V008,   // até à 0.0.8 (18 cenas)
 	V009,   // 0.0.9 (13)
 	V010,   // 0.0.10 (14: + Réptil)
-	V011    // 0.0.11 (17: + Mercúrio, Giroscópio, Medusa)
+	V011,   // 0.0.11 (17: + Mercúrio, Giroscópio, Medusa)
+	V012    // 0.0.12 (15: sem Réptil nem Medusa)
 };
 int sceneListCount (SceneList list);
 // Número de uma cena numa lista antiga → número na lista atual
@@ -135,7 +137,7 @@ constexpr int kNumMemories = 8;             // memórias A..H guardadas no proje
 constexpr int kNumMemoryItems = kNumMemories + 1; // + "Manual"
 constexpr int kNumTransitions = 7;
 constexpr int kNumMidiModes = 4;
-constexpr int kNumImageModes = 8;
+constexpr int kNumImageModes = 6;     // 0.0.13: efeitos 3D (Relevo, Janela, Blocos, Tecido, Túnel, Esfera)
 constexpr int kNumImageModesV007 = 5;
 constexpr int kNumLineStyles = 5;
 constexpr int kNumPerformance = 3;   // Eco · Equilibrado · Máximo

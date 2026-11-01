@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.12** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.13** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -14,8 +14,8 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 
 | Medida | Para que serve nos visuais |
 |---|---|
-| Espetro em 64 bandas (30 Hz – 18 kHz) | formas, raios, barras, vitral |
-| Graves / médios / agudos | zoom, distorção, faíscas |
+| Espetro em 64 bandas (30 Hz – 18 kHz) | lanternas, vértebras, luzes de vida, colunas da imagem |
+| Graves / médios / agudos | velocidade da câmara, florestas, auroras, pétalas |
 | Volume (RMS) e pico | tamanho e espessura |
 | Brilho do som (centro espetral) | deriva de cor |
 | Transientes + beats do kick | pulsos, flashes, glitch, ondulações |
@@ -24,46 +24,27 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 | BPM estimado | mostrado no canto |
 | Largura estéreo | rotação extra |
 
-## Cenas
+## Cenas (0.0.13: tudo novo, tudo em 3D)
 
-São **15**. Carrega em **Tab** (ou clica no nome da cena, no canto inferior esquerdo dos visuais) para abrir a **galeria de cenas**.
+Quatro cenas desenhadas na GPU em 3D a sério (raymarching): luz, reflexos, sombras suaves, nevoeiro, profundidade. Carrega em **Tab** (ou clica no nome da cena, em baixo à esquerda) para a **galeria**. Em todas: **Rotação** gira a câmara, **Inclinação** sobe/desce a câmara, **Zoom** aproxima, **Matiz** roda as cores, a **Paleta** pinta as luzes e os acentos de cada cena.
 
-- **1 · Túnel** — contorno espetral circular que o feedback transforma em túnel infinito
-- **2 · Nébula** — nuvens de ruído fractal que respiram com o volume
-- **3 · Órbita** — anel de barras espetrais com partículas em órbita
-- **4 · Maré** — superfície de água vista de cima; cada beat é uma pedra que lança ondas
-- **5 · Vitral** — vidro colorido em células; cada célula acende com a sua frequência
-- **6 · Pólen** — milhares de grãos levados pelo vento; os médios juntam-nos em nuvens, os agudos fazem-nos cintilar, os beats sopram-nos para fora
+- **1 · Nagasaki** — um lago ao anoitecer. A câmara desliza sobre a água por uma fila infinita de **torii** lacados de vermelho (topo preto, como os verdadeiros). **Lanternas de papel** flutuam no lago (tōrō nagashi) e acendem cada uma com a sua banda do espetro; cada **beat atira uma pedra** à água e abre ondas; o lago é um **espelho** que reflete os torii, as lanternas e o céu. Ao fundo: **lua** grande, **Fuji** com neve, um **pagode** no monte, bruma em camadas. **Pétalas de sakura** caem em 3 profundidades (mais com os agudos, uma rajada em cada acento). Os graves empurram a câmara para a frente; os acentos acendem os torii à frente.
+- **2 · Gaia** — a **Mãe Terra** vista do espaço: continentes com florestas, desertos, cordilheiras com sombra, gelo nos polos, oceanos com o **brilho do sol**, **nuvens** que rodam mais depressa e fazem sombra, atmosfera azul com o **poente** na linha dia/noite. A Terra **respira** com a música: o verde das florestas cresce com os graves e médios; no lado da noite acendem-se **luzes de vida bioluminescentes** ao ritmo do espetro; **auroras** dançam nos polos com os agudos; **relâmpagos** nas nuvens nos beats. Uma **lua** orbita; estrelas e via láctea atrás.
+- **3 · Draco** — um **dragão sintético**: uma coluna vertebral biomecânica, infinita, a serpentear por um vazio de néon. Cada vértebra é um anel hexagonal de metal escuro com espinho dorsal e costelas, unidas por um **cordão de energia**. As arestas acendem com o espetro (cada vértebra ouve uma banda), um **pulso de luz corre pela espinha** em cada beat, **anéis holográficos** rodam à volta dela. Por baixo uma **grelha holográfica** infinita; no céu a **constelação do Dragão** ligada por linhas. A câmara voa ao lado da criatura; os graves aceleram o voo.
+- **4 · Imagem** — a tua imagem com **efeitos 3D reais** (controlo **Imagem**):
+  - **Relevo 3D** — a imagem vira um baixo-relevo: o claro sobe, com uma luz rasante que passeia, sombras suaves e reflexos.
+  - **Janela** — fotografia viva: a câmara balança e a imagem ganha profundidade com parallax verdadeiro (quase sem mexer nas cores).
+  - **Blocos** — a imagem feita de colunas 3D; cada coluna sobe com a sua banda do espetro.
+  - **Tecido** — a imagem impressa num pano que ondula com os graves.
+  - **Túnel** — a imagem forra as paredes de um túnel infinito.
+  - **Esfera** — a imagem embrulhada num planeta que roda, com luz, relevo e halo.
+  - **Distorção** = profundidade do relevo; **Tingir** pinta a imagem com a paleta. Com Tingir a 0 e Brilho por defeito, as cores são as do ficheiro.
 
-**Geometria sagrada**
+**Bloom** (todas as cenas): as luzes fortes espalham um brilho suave à volta. 0% = desligado.
 
-- **7 · Sólidos** — cinco sólidos encaixados: dodecaedro, icosaedro, cubo, estrela-tetraedro e uma estrela pequena em contra-rotação (96 arestas). Pulsos de luz correm pelas arestas em cada beat; halos, vértices que acendem com os agudos, esferas envolventes; os acentos "explodem" os sólidos.
-- **8 · Yantra** — 9 triângulos entrelaçados que formam o mosaico de pequenos triângulos (cores alternadas), dois anéis de pétalas com nervuras, três círculos, três quadrados com portas em T, e raios do ponto central em cada beat.
-- **9 · Áurea** — retângulo de ouro dividido em 12 quadrados de Fibonacci com a espiral áurea verdadeira, sementes de girassol (ângulo de ouro) e um pentagrama em contra-rotação.
-- **11 · Metatron** — o Cubo de Metatron em três níveis encaixados (cada um 30° rodado e 1/√3 menor). Em cada acento as 78 linhas voltam a ser traçadas uma a uma.
-- **12 · Toro** — círculos que passam todos pelo centro, em perspetiva e em duas camadas contrárias. Cada acento muda o número de círculos (12 a 30); os beats soltam anéis para fora.
-- **13 · Templo** — geometria sagrada em **3D a sério**: um fractal de dobras com simetria octaédrica, visto num túnel caleidoscópico em que se mergulha sem fim. Luz nas arestas, nevoeiro e brilho. Os graves aceleram a viagem, os beats acendem a luz, os acentos reconstroem a arquitetura. É a cena mais pesada para a GPU.
+**Desempenho** (fica no projeto mas não nos looks): **Eco** (30 imagens/s, resolução interna até 0,7 MP, menos passos no 3D, bloom leve) · **Equilibrado** (por defeito: 60/s, até 1,6 MP) · **Máximo** (60/s, resolução total sempre que a GPU aguenta).
 
-**3D (estúdio)** — cenas com objetos 3D a sério: luz de estúdio, reflexos, sombras suaves, oclusão, profundidade de campo. **Rotação** gira a câmara à volta do objeto, **Inclinação** sobe/desce a câmara, **Zoom** aproxima. Nestas cenas o feedback fica curto para o objeto ficar nítido.
-
-- **14 · Mercúrio** — metal líquido: sete gotas de mercúrio cromado que orbitam e se fundem; os graves colam-nas, cada banda incha uma gota, os médios ondulam a superfície, os acentos afastam-nas. Reflexos de estúdio, película iridescente, chão escuro e brilhante com sombras suaves.
-- **15 · Giroscópio** — esfera armilar de ouro: quatro anéis gravados a girar em eixos diferentes à volta de um núcleo de plasma que é a única luz (sombras suaves dos anéis uns nos outros). Fios de luz embutidos nos anéis correm com o espetro; três planetas viajam nos anéis. Os graves aceleram o giro e incham o núcleo.
-
-**Bloom** (controlo novo, todas as cenas): as luzes fortes espalham um brilho suave à volta, como numa câmara de cinema. 0% = desligado.
-
-**Desempenho** (controlo novo, fica no projeto mas não nos looks): **Eco** (30 imagens/s, resolução interna até 0,7 MP, menos passos nas cenas 3D, bloom leve) · **Equilibrado** (por defeito: 60 imagens/s, até 1,6 MP) · **Máximo** (60 imagens/s, resolução do ecrã inteiro sempre que a GPU aguenta).
-
-**Motor de imagem (0.0.11)**: tonemap de cinema (ACES), bloom, pontilhado anti-"degraus" e **resolução dinâmica** — o plugin mede quanto tempo a GPU demora em cada imagem e baixa/sobe a resolução interna sozinho (entre 50% e 100%, no máximo ~1,6 megapíxeis) para manter a fluidez. As pré-visualizações da galeria fazem o mesmo.
-
-**Traço e Inclinação** (para a geometria sagrada: Yantra, Áurea, Metatron, Toro)
-
-- **Traço**: Clássico (linha fina), **Néon** (núcleo + brilho largo, por defeito), **Giz** (grão de pó), **Ouro** (metal dourado com halo) e **Tinta** (traço cheio e firme).
-- **Inclinação**: põe o desenho num plano inclinado, visto em perspetiva 3D, com uma oscilação lenta.
-- Por trás de todas aparecem anéis concêntricos e raios muito ténues que dão profundidade ao fundo.
-
-**Imagem**
-
-- **10 · Imagem** — a tua imagem, com 8 tratamentos (controlo **Imagem**): Respirar, Mosaico (hexágonos), Relevo (luz a passar), Pontilhismo (pontos que rodam a cada beat), Líquido, **Droste** (a imagem dentro de si mesma, em espiral para dentro), **Estilhaços** (parte-se em vidro e os kicks afastam os cacos) e **Caleidoscópio** (espelhos com a imagem a deslizar por dentro). **Os controlos mexem na imagem**: Zoom (afastar mostra-a em espelho, tipo caleidoscópio), Rotação (faz rodar), Distorção (ondula), Matiz (roda as cores), **Tingir** (pinta-a com a Paleta), Reação ao beat, Feedback (rastos quando se mexe), além de Simetria, Glitch, Lentes, Grão e Brilho. Com o Brilho por defeito e Tingir a 0, as cores ficam iguais às do ficheiro.
+**Motor de imagem**: tonemap de cinema (ACES), bloom, pontilhado anti-"degraus" e **resolução dinâmica** (o plugin mede quanto tempo a GPU demora e ajusta sozinho a resolução interna).
 
 ### Janela: só visuais, painel com a tecla C
 
@@ -122,7 +103,7 @@ O plugin tem uma entrada MIDI. O controlo **Notas MIDI** escolhe o que as notas 
 | Modo | O que fazem as notas (em qualquer oitava) |
 |---|---|
 | Off | nada |
-| Cenas | Dó=Túnel · Dó#=Nébula · Ré=Órbita · Ré#=Maré · Mi=Vitral · Fá=Pólen · Fá#=Sólidos · Sol=Yantra · Sol#=Áurea · Lá=Imagem · **Lá#=cena anterior** · **Si=cena seguinte**. Na oitava alta (MIDI 84 e acima = **Dó5** no Ableton): Dó=Metatron · Dó#=Toro · Ré=Templo · Ré#=Mercúrio · Mi=Giroscópio (as outras notas dessa oitava funcionam como nas outras oitavas) |
+| Cenas | Dó=Nagasaki · Dó#=Gaia · Ré=Draco · Ré#=Imagem · **Lá#=cena anterior** · **Si=cena seguinte** |
 | Memórias | Dó, Dó#, Ré, Ré#, Mi, Fá, Fá#, Sol = memórias A…H (memórias vazias são ignoradas) |
 | Só pulsos | as notas só dão pulsos |
 
@@ -130,21 +111,24 @@ Em todos os modos (menos Off) cada nota dá também um **pulso** com a força da
 
 **Ableton:** cria uma pista MIDI; em "MIDI To" escolhe a pista onde está o Mugen Visualizer e, por baixo, "Mugen Visualizer". **Bitwig:** numa pista de instrumento/nota, envia as notas para a pista do plugin (Note Receiver) ou põe o plugin depois de um clip de notas.
 
-Em cada **acento forte** a cena muda de estrutura: o Túnel muda o número de pétalas e lança uma onda de choque, a Nébula salta para outra zona, a Órbita muda o número de barras e o Vitral corta o vidro de outra forma.
+Em cada **acento forte** (o "drop"): em Nagasaki acendem-se os torii à frente e cai uma rajada de pétalas; em Gaia as nuvens agitam-se; em Draco o pulso de luz atravessa a espinha.
 
 ## Controlos
 
 | Controlo | O que faz |
 |---|---|
-| Cena | escolhe a cena |
-| Paleta | Espectro, Mono, Neon, Térmico |
+| Cena | Nagasaki, Gaia, Draco, Imagem |
+| Paleta | cor das luzes e acentos: Espectro, Mono, Neon, Térmico, Personalizada |
 | Simetria | caleidoscópio com 2–12 espelhos |
 | Sensibilidade | ganho da análise (−24 a +24 dB), não mexe no som |
 | Suavidade | reação rápida/nervosa ↔ lenta/fluida |
 | Feedback | quanto rasto fica do frame anterior |
-| Zoom | túnel para dentro (+) ou para fora (−) |
-| Rotação | rotação contínua do feedback |
-| Distorção | deforma o espaço como um líquido |
+| Zoom | aproxima/afasta a câmara |
+| Rotação | gira a câmara à volta da cena |
+| Distorção | na Imagem: profundidade do relevo |
+| Inclinação | sobe/desce a câmara |
+| Bloom | brilho difuso à volta das luzes |
+| Desempenho | Eco · Equilibrado · Máximo |
 | Glitch | separação RGB e cortes nos beats |
 | Beat | força da reação aos beats |
 | Matiz | roda todas as cores |
@@ -182,10 +166,10 @@ Todos os controlos são automatizáveis na DAW. **Duplo-clique** ou **Alt + cliq
   - Letras brancas = memória com look; cinzentas = vazia; botão aceso = memória atual.
 - **Transição** (controlo no painel): Corte, 1 tempo, 2 tempos, 1, 2, 4 ou 8 compassos. Segue o tempo da DAW (ou o BPM estimado, ou 120). Durante a transição as **cenas e paletas fundem-se** e as lentes trocam suavemente; o canto mostra "Transição → …  %".
 - **Automação**: na DAW aparece o parâmetro **Memória** (Manual, A…H). Desenha-o no arranjo para mudar de look nas secções da música. "Manual" não muda nada.
-- **Biblioteca** (menu): 17 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
+- **Biblioteca** (menu): 8 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
   `~/Library/Application Support/Mugen/Mugen Visualizer/Presets/` (formato `.mvpreset`, texto simples — podes copiá-los para outro Mac). "Abrir pasta dos presets" abre-a no Finder.
-- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Jardim Mugen, Pólen Dourado, Sólidos em Órbita, Yantra Dourado, Girassol Áureo, Metatron Vivo, Toro de Luz, Templo Infinito, Medalha de Ouro, Quadro de Giz, **Mercúrio Líquido**, **Giroscópio de Ouro**.
-- Presets e memórias guardados com versões antigas continuam a abrir; se usavam uma cena que saiu, passam para a mais parecida (ver Histórico).
+- Presets Mugen: Nagasaki ao Anoitecer, Nagasaki Néon, Gaia Viva, Gaia Aurora, Draco Síntese, Draco Rubro, Imagem em Relevo, Imagem Planeta.
+- Presets, memórias e projetos de versões antigas continuam a abrir: as cenas antigas passam para a nova mais parecida (água, vidro e geometria sagrada → Nagasaki; natureza → Gaia; túneis, metal e máquinas → Draco; Imagem → Imagem com Relevo 3D).
 
 > Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena, Modo seguro, Notas MIDI e Aleatório (gatilho).
 
@@ -254,6 +238,7 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.13** — **tudo novo**: saíram todas as cenas antigas; entram três cenas 3D originais — **Nagasaki**, **Gaia** e **Draco** — e a **Imagem** com 6 efeitos 3D reais (Relevo 3D, Janela, Blocos, Tecido, Túnel, Esfera); 8 presets Mugen novos. Projetos antigos abrem na cena nova mais parecida.
 - **0.0.12** — **otimização**: a análise do som saiu da thread de áudio (o Ableton só passa o som; o plugin analisa do lado gráfico e só quando há visuais abertos), pausa quando a janela não se vê, modo repouso sem som, galeria só anima o que está à vista, painel escondido não gasta nada; controlo **Desempenho** (Eco · Equilibrado · Máximo). Saíram as cenas **Réptil** e **Medusa** (ficam 15; projetos e presets antigos abrem na Templo e na Nébula).
 - **0.0.11** — visual "premium": motor com bloom, tonemap de cinema e resolução dinâmica; kit 3D partilhado (luz de estúdio, reflexos, sombras suaves, oclusão, pó com profundidade); cenas 3D novas **Mercúrio**, **Giroscópio** e **Medusa**; **Réptil refeito de raiz** (coroa de chifres, escamas iridescentes, abertura em 4 pétalas, ser de vidro com núcleo, halo e raios); controlo **Bloom**; 3 presets Mugen novos. Projetos da 0.0.10 abrem com a mesma cena.
 - **0.0.10** — cena **Réptil**: cabeça de alienígena reptiliano em 3D que se abre ao meio e revela outra cabeça lá dentro, olhos que seguem o rato, colar de espinhos e anéis em órbita; controlo **Abertura**; 2 presets Mugen novos; o plugin abre numa **janela quadrada só com visuais** e o painel aparece/esconde com **C** ou com o botão ⚙ Controlos. Projetos da 0.0.9 abrem com a mesma cena.

@@ -37,8 +37,9 @@ constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
 //  11 = 0.0.11 (17 cenas: Mercúrio, Giroscópio, Medusa; parâmetro Bloom)
 //  12 = 0.0.12 (15 cenas: saíram Réptil e Medusa; Abertura → Desempenho)
 //  13 = 0.0.13 (4 cenas novas: Nagasaki, Gaia, Draco, Imagem 3D)
+//  14 = 0.0.14 (imagem líquida: 9 efeitos + 7 controlos próprios)
 // Projetos antigos são convertidos ao abrir.
-constexpr int32 kStateVersion = 13;
+constexpr int32 kStateVersion = 14;
 constexpr int32 kImageMagic = 0x4D474931; // 'MGI1'
 constexpr int32 kColorsMagic = 0x4D474331;   // 'MGC1'
 constexpr int32 kMemoriesMagic = 0x4D474D31; // 'MGM1'
@@ -417,9 +418,11 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 			// o parâmetro deste lugar era a "Abertura" do Réptil: passa ao valor por defeito
 			if (version < 12 && id == kParamPerformance)
 				value = paramSpec (kParamPerformance).defaultNorm;
-			// os efeitos de imagem são todos novos na 0.0.13: começar pelo Relevo 3D
+			// efeitos de imagem: antes da 0.0.13 eram 2D (→ Mármore); na 0.0.13 eram 6
 			if (version < 13 && id == kParamImageMode)
 				value = 0.0;
+			else if (version < 14 && id == kParamImageMode)
+				value = indexToNorm (convertImageModeV013 (normToIndex (value, kNumImageModesV013)), kNumImageModes);
 			// até à 0.0.2 havia 4 paletas: manter a mesma com a lista nova de 5
 			if (version < 3 && id == kParamPalette)
 				value = indexToNorm (normToIndex (value, kNumPalettesV002), kNumPalettes);

@@ -6,7 +6,8 @@
 //     0 Nagasaki   lago japonês ao anoitecer, torii, lanternas, sakura
 //     1 Gaia       a Mãe Terra viva vista do espaço
 //     2 Draco      dragão biomecânico sintético num vazio de néon
-//     3 Imagem     a tua imagem com 6 efeitos 3D reais
+//     3 Imagem     a tua imagem: 5 efeitos líquidos (Mármore, Arrasto, Derreter,
+//                  Redemoinho, Cromado) e 4 em 3D (Relevo, Janela, Túnel, Esfera)
 //
 //  Passo 1 (mv_feedback): desenha a cena numa textura HDR, com um pouco de
 //  rasto do frame anterior. Passo 2 (mv_post): simetria, glitch, lentes,
@@ -27,6 +28,8 @@
 //   42 há imagem 43 peso da cena Imagem 44 ângulo da imagem 45 zoom da imagem
 //   46 Tingir 47 (livre) 48 inclinação 49 calma do feedback 50..53 livres
 //   54 bloom 55 desempenho (0 Eco · 1 Equilibrado · 2 Máximo)
+//   56..63 imagem líquida: velocidade, escala, detalhe, fluidez, contraste,
+//          mistura, espelho, tempo do fluxo
 //  buffers: 1 64 bandas · 2 forma de onda · 3 picos · 4 ondulações · 5 cores
 //           da paleta Personalizada · 6 pincel · 7 (livre)
 // =============================================================================
@@ -1113,9 +1116,12 @@ float3 sceneDraco (float2 p, constant float* U, constant float* S, int pal, floa
     return max (hueRotate (col, U[21] * 6.2831853), float3 (0.0));
 }
 // ===========================================================================
-//  3 — IMAGEM (efeitos 3D reais)
+//  3 — IMAGEM (líquida e 3D)
+//  (0.0.14: antes dos efeitos 3D há 5 efeitos líquidos — ver "IMAGEM LÍQUIDA";
+//   a numeração do controlo Imagem é 0..4 líquidos, 5 Relevo, 6 Janela,
+//   7 Túnel, 8 Esfera; abaixo, os números são os internos dos efeitos 3D)
 //  A imagem colada/arrastada é transformada numa superfície 3D com luz,
-//  sombras e profundidade. Seis tratamentos (controlo "Imagem"):
+//  sombras e profundidade. Tratamentos 3D:
 //    0 Relevo 3D  a imagem vira um baixo-relevo: o que é claro sobe, com luz
 //                 rasante que passeia, sombras suaves e oclusão
 //    1 Janela     fotografia viva: a câmara balança e as camadas da imagem
@@ -1184,13 +1190,197 @@ float3 imgCompensate (float3 c, constant float* U)
     return lin * (1.0 - keep) / inject;
 }
 
+
+// ---------------------------------------------------------------------------
+//  IMAGEM LÍQUIDA (0.0.14)
+//  A imagem derrete e volta a formar-se com a música. Controlos próprios:
+//    U[56] Velocidade  U[57] Escala (tamanho das formas)  U[58] Detalhe
+//    U[59] Fluidez (quanto derrete)  U[60] Contraste  U[61] Mistura
+//    (0 = imagem original · 1 = só efeito)  U[62] Espelho (0 nenhum ·
+//    1 horizontal · 2 vertical · 3 quádruplo)  U[63] tempo do fluxo
+// ---------------------------------------------------------------------------
+float liqFbm (float2 p, int oct)
+{
+    float v = 0.0, a = 0.5;
+    for (int i = 0; i < 6; ++i)
+    {
+        if (i >= oct)
+            break;
+        v += a * vnoise (p);
+        p = rot2 (0.5) * p * 2.03 + float2 (3.1, 1.7);
+        a *= 0.5;
+    }
+    return v;
+}
+
+// Coordenadas do ecrã (0..1) → coordenadas da imagem, a cobrir o ecrã todo
+float2 liqCover (float2 uv, float screenAspect, float imgAspect)
+{
+    float2 q = uv - 0.5;
+    if (screenAspect > imgAspect)
+        q.y *= imgAspect / screenAspect;
+    else
+        q.x *= screenAspect / imgAspect;
+    return q + 0.5;
+}
+
+// Espelho à volta do centro (com o centro a deriva devagar para variar)
+float2 liqMirror (float2 uv, int mirror, float T)
+{
+    if (mirror == 0)
+        return uv;
+    float2 q = uv - 0.5;
+    float2 drift = float2 (0.08 * sin (T * 0.07), 0.06 * cos (T * 0.05));
+    if (mirror == 1 || mirror == 3)
+        q.x = abs (q.x);
+    if (mirror == 2 || mirror == 3)
+        q.y = abs (q.y);
+    return q + 0.5 + drift;
+}
+
+// Força do derretimento: Fluidez + graves + beat, com uma "respiração" lenta
+// (a imagem derrete e volta a ficar reconhecível)
+float liqFlow (constant float* U, float T)
+{
+    float breathe = 0.55 + 0.45 * sin (T * 0.21);
+    return U[59] * (0.35 + 0.65 * breathe) * (0.7 + 0.8 * U[6]) + 0.12 * U[11] * U[20];
+}
+
+// Deformação de mármore (dois níveis de "domain warping"); devolve as novas
+// coordenadas e, em 'swirl', quanto o líquido está a rodar ali
+float2 liqMarble (float2 uv, float T, float flow, constant float* U, thread float& swirl)
+{
+    float scale = mix (0.8, 6.0, U[57]);
+    int oct = 1 + int (U[58] * 5.0 + 0.5);
+    float2 p = uv * scale;
+    float2 q = float2 (liqFbm (p + float2 (0.0, T * 0.15), oct), liqFbm (p + float2 (5.2, 1.3) - T * 0.12, oct));
+    float2 r = float2 (liqFbm (p + 4.5 * q + float2 (1.7, 9.2) + T * 0.10, oct),
+                       liqFbm (p + 4.5 * q + float2 (8.3, 2.8) - T * 0.08, oct));
+    swirl = length (q - 0.5) + length (r - 0.5);
+    return uv + (r - 0.5) * flow * 0.95 + (q - 0.5) * flow * 0.25;
+}
+
+// Amostra a imagem com a deformação líquida (usada também pelos efeitos 3D)
+float3 liqSampleUV (texture2d<float> img, sampler smp, float2 iuv, float T, constant float* U)
+{
+    float sw;
+    float2 w = liqMarble (iuv, T, liqFlow (U, T), U, sw);
+    return img.sample (smp, w).rgb;
+}
+
+float3 liqContrast (float3 c, float k)
+{
+    float g = mix (0.6, 1.9, k);
+    c = (c - 0.5) * g + 0.5;
+    float l = dot (c, float3 (0.2126, 0.7152, 0.0722));
+    c = mix (float3 (l), c, float3 (0.85 + 0.4 * k));   // mais contraste = cores mais vivas
+    return max (c, float3 (0.0));
+}
+
+// Os 5 modos líquidos: 0 Mármore · 1 Arrasto · 2 Derreter · 3 Redemoinho · 4 Cromado
+float3 liquidImage (int mode, float2 uv, float aspect, constant float* U, constant float* S,
+                    texture2d<float> img, sampler smp, int pal, float hue, constant float4* C)
+{
+    float T = U[63];
+    float A = max (U[40], 0.1);
+    int mirror = int (U[62] + 0.5);
+    float flow = liqFlow (U, T);
+    float2 suv = liqMirror (uv, mirror, T);
+    float2 iuv = liqCover (suv, aspect, A);
+    float3 orig = img.sample (smp, liqCover (uv, aspect, A)).rgb;
+    float3 c;
+    float sw = 0.0;
+
+    if (mode == 1)
+    {
+        // Arrasto: pinceladas — a imagem é arrastada ao longo de um campo de fluxo
+        float scale = mix (0.8, 6.0, U[57]);
+        int oct = 1 + int (U[58] * 4.0 + 0.5);
+        float2 p = iuv * scale;
+        float2 v = float2 (liqFbm (p + T * 0.1, oct), liqFbm (p + float2 (4.1, 7.3) - T * 0.1, oct)) - 0.5;
+        v = float2 (-v.y, v.x) * 2.0;                       // rodar 90°: o fluxo enrola-se
+        float2 w = liqMarble (iuv, T, flow * 0.4, U, sw);
+        float3 acc = float3 (0.0);
+        float wsum = 0.0;
+        for (int i = 0; i < 10; ++i)
+        {
+            float fi = float (i);
+            float wt = exp (-fi * 0.28);
+            acc += img.sample (smp, w - v * flow * 0.025 * fi).rgb * wt;
+            wsum += wt;
+        }
+        c = acc / wsum;
+    }
+    else if (mode == 2)
+    {
+        // Derreter: a imagem escorre para baixo em gotas, ao ritmo
+        float scale = mix (4.0, 22.0, U[57]);
+        float h = vnoise (float2 (iuv.x * scale * 0.37, 3.0));   // contínuo: sem costuras entre gotas
+        float drip = pow (vnoise (float2 (iuv.x * scale * 0.5, T * 0.2 + h)), 1.5) * flow * 1.8;
+        drip *= 0.5 + 0.5 * sin (T * (0.3 + h) + h * 6.28);
+        float2 w = liqMarble (iuv, T, flow * 0.35, U, sw);
+        w.y -= abs (drip) * (0.6 + 0.4 * U[11]) * smoothstep (0.0, 0.6, iuv.y + 0.2);
+        c = img.sample (smp, w).rgb;
+        // brilho húmido no fim de cada gota
+        c += float3 (1.0) * smoothstep (0.15, 0.3, drip) * 0.08;
+    }
+    else if (mode == 3)
+    {
+        // Redemoinho: três vórtices que viajam e torcem a imagem
+        float2 w = iuv;
+        for (int k = 0; k < 3; ++k)
+        {
+            float fk = float (k);
+            float2 ctr = float2 (0.5 + 0.3 * sin (T * (0.11 + 0.03 * fk) + fk * 2.1), 0.5 + 0.3 * cos (T * (0.09 + 0.04 * fk) + fk * 1.3));
+            float2 d = w - ctr;
+            float r2 = dot (d, d);
+            float rad = mix (0.03, 0.18, U[57]);
+            float ang = flow * 6.0 * exp (-r2 / rad) * (k == 1 ? -1.0 : 1.0);
+            w = ctr + rot2 (ang) * d;
+        }
+        w = liqMarble (w, T, flow * 0.25, U, sw);
+        c = img.sample (smp, w).rgb;
+    }
+    else
+    {
+        // Mármore (0) e Cromado (4)
+        float2 w = liqMarble (iuv, T, flow, U, sw);
+        c = img.sample (smp, w).rgb;
+        if (mode == 4)
+        {
+            // metal líquido: relevo pela luminância da imagem deformada + reflexos
+            float e = 0.003;
+            float sw2;
+            float lx = imgLuma (img.sample (smp, liqMarble (iuv + float2 (e, 0.0), T, flow, U, sw2)).rgb) - imgLuma (c);
+            float ly = imgLuma (img.sample (smp, liqMarble (iuv + float2 (0.0, e), T, flow, U, sw2)).rgb) - imgLuma (c);
+            float3 n = normalize (float3 (-lx * 5.0, -ly * 5.0, 1.0));
+            float3 rd = normalize (float3 ((uv - 0.5) * float2 (aspect, 1.0), -1.4));
+            float3 env = kitEnv (reflect (rd, n), U, C, pal, hue);
+            float fres = pow (1.0 - max (dot (n, -rd), 0.0), 3.0);
+            float3 metal = mix (c, float3 (imgLuma (c)), float3 (0.45)) * 0.55 + env * (0.55 + 0.9 * fres);
+            float3 L = normalize (float3 (-0.5, 0.6, 0.6));
+            metal += float3 (1.0) * pow (max (dot (reflect (-L, n), -rd), 0.0), 50.0) * 1.2;
+            c = mix (c, metal, float3 (0.85));
+        }
+    }
+
+    c = liqContrast (c, U[60]);
+    // brilho que corre pelas zonas onde o líquido mais roda (com os agudos)
+    c += palette (C, U, 0.75 + sw * 0.2, pal, hue) * smoothstep (1.0, 1.4, sw) * U[8] * 0.25;
+    c += c * U[11] * U[20] * 0.18;
+    return mix (orig, c, float3 (clamp (U[61], 0.0, 1.0)));
+}
+
 float3 sceneImage3D (float2 uv, float2 p, float aspect, constant float* U, constant float* S,
                      texture2d<float> img, sampler smp, int pal, float hue, constant float4* C)
 {
     float t = U[0];
     float beat = U[11] * U[20];
     float A = max (U[40], 0.1);                 // proporção da imagem
-    int mode = int (U[41] + 0.5);
+    // 0..4 líquidos · 5 Relevo 3D · 6 Janela · 7 Túnel · 8 Esfera
+    int sel = int (U[41] + 0.5);
+    int mode = sel == 5 ? 0 : (sel == 6 ? 1 : (sel == 7 ? 4 : 5));   // (numeração interna dos efeitos 3D)
+    float T = U[63];
     bool hasImg = U[42] > 0.5;
     float2 sp = float2 (p.x, -p.y);
     int perf = int (U[55] + 0.5);
@@ -1203,7 +1393,12 @@ float3 sceneImage3D (float2 uv, float2 p, float aspect, constant float* U, const
     if (!hasImg)
         return bg;
 
-    if (mode <= 3)
+    if (sel <= 4)
+    {
+        // ---- imagem líquida (ecrã inteiro) ------------------------------------
+        c = liquidImage (sel, uv, aspect, U, S, img, smp, pal, hue, C);
+    }
+    else if (mode <= 3)
     {
         // ---- superfície de alturas (relevo, janela, blocos, tecido) ---------
         // a imagem é um plano em z = 0 (de frente para a câmara); as alturas sobem para +z
@@ -1273,7 +1468,7 @@ float3 sceneImage3D (float2 uv, float2 p, float aspect, constant float* U, const
         float hx = (imgHeight (img, smp, xy + float2 (e, 0.0), A, mode, t, U, S) - imgHeight (img, smp, xy - float2 (e, 0.0), A, mode, t, U, S)) * dep / (2.0 * e);
         float hy = (imgHeight (img, smp, xy + float2 (0.0, e), A, mode, t, U, S) - imgHeight (img, smp, xy - float2 (0.0, e), A, mode, t, U, S)) * dep / (2.0 * e);
         float3 n = normalize (float3 (-hx, -hy, 1.0));
-        float3 albedo = mode == 2 ? imgPlane (img, smp, (floor (xy * 42.0) + 0.5) / 42.0, A) : imgPlane (img, smp, xy, A);
+        float3 albedo = liqSampleUV (img, smp, float2 (xy.x / A + 0.5, 0.5 - xy.y), T, U);   // a cor também derrete
 
         // luz rasante que passeia; nos beats um flash
         float la = t * 0.25;
@@ -1323,7 +1518,7 @@ float3 sceneImage3D (float2 uv, float2 p, float aspect, constant float* U, const
         float ang = atan2 (hp.y, hp.x);
         float2 tuv = float2 (ang / 6.2831853 * 3.0, hp.z * 0.35 / A + travel);
         // cada "anel" do túnel é uma moldura (sampler em espelho = sem costuras)
-        float3 albedo = img.sample (smp, tuv).rgb;
+        float3 albedo = liqSampleUV (img, smp, tuv, T, U);
         float ring = fract (hp.z * 0.35 + travel);
         float rib = exp (-sq ((ring - 0.5) / 0.015)) * 0.6;
         float fog = exp (-hp.z * 0.12);
@@ -1362,7 +1557,7 @@ float3 sceneImage3D (float2 uv, float2 p, float aspect, constant float* U, const
             float u = atan2 (q.x, q.z) / 6.2831853 + 0.5;
             float v = acos (clamp (q.y, -1.0, 1.0)) / 3.14159265;
             float2 suv = float2 (u * 2.0, v);                     // 2 voltas: a imagem não estica tanto
-            float3 albedo = img.sample (smp, suv).rgb;
+            float3 albedo = liqSampleUV (img, smp, suv, T, U);
             // relevo pela luminância
             float e = 0.004;
             float lx = imgLuma (img.sample (smp, suv + float2 (e, 0.0)).rgb) - imgLuma (img.sample (smp, suv - float2 (e, 0.0)).rgb);

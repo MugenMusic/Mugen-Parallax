@@ -65,6 +65,15 @@ enum ParamId : Steinberg::uint32
 	// --- novos na 0.0.11 ---
 	kParamBloom,       // brilho difuso à volta das luzes fortes (todas as cenas)
 
+	// --- novos na 0.0.14: imagem líquida ---
+	kParamImgSpeed,    // Velocidade do fluxo
+	kParamImgScale,    // Escala (tamanho das formas)
+	kParamImgDetail,   // Detalhe (camadas do fluxo)
+	kParamImgFlow,     // Fluidez (quanto derrete)
+	kParamImgContrast, // Contraste
+	kParamImgMix,      // Mistura: 0 = imagem original · 100% = só efeito
+	kParamImgMirror,   // Espelho: Nenhum · Horizontal · Vertical · Quádruplo
+
 	kNumParams
 };
 
@@ -137,7 +146,11 @@ constexpr int kNumMemories = 8;             // memórias A..H guardadas no proje
 constexpr int kNumMemoryItems = kNumMemories + 1; // + "Manual"
 constexpr int kNumTransitions = 7;
 constexpr int kNumMidiModes = 4;
-constexpr int kNumImageModes = 6;     // 0.0.13: efeitos 3D (Relevo, Janela, Blocos, Tecido, Túnel, Esfera)
+constexpr int kNumImageModes = 9;     // 0.0.14: 5 líquidos + 4 em 3D
+constexpr int kNumImageModesV013 = 6; // 0.0.13: Relevo 3D, Janela, Blocos, Tecido, Túnel, Esfera
+constexpr int kFirstImage3DMode = 5;  // 0..4 líquidos · 5.. 3D
+int convertImageModeV013 (int oldIndex);
+constexpr int kNumMirrors = 4;
 constexpr int kNumImageModesV007 = 5;
 constexpr int kNumLineStyles = 5;
 constexpr int kNumPerformance = 3;   // Eco · Equilibrado · Máximo
@@ -158,6 +171,9 @@ extern const char* const kMidiModeNames[kNumMidiModes];
 extern const char* const kImageModeNames[kNumImageModes];
 extern const char* const kLineStyleNames[kNumLineStyles];
 extern const char* const kPerformanceNames[kNumPerformance];
+extern const char* const kMirrorNames[kNumMirrors];
+// Parâmetros que só fazem sentido na cena Imagem (o painel mostra-os numa secção à parte)
+bool paramIsImageOnly (ParamId id);
 
 // Duração de cada opção de Transição: tempos (semínimas) e compassos.
 // Duração total = beats + bars * comprimento do compasso.

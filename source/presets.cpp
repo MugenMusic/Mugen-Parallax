@@ -19,8 +19,9 @@ const char* const kHeader = "MugenVisualizer-Preset";
 // 2 = 0.0.9 a 0.0.11 (13 → 14 → 17 cenas; os números nunca mudaram de sentido)
 // 3 = 0.0.12 (15 cenas: saíram Réptil e Medusa)
 // 4 = 0.0.13 (4 cenas novas: Nagasaki, Gaia, Draco, Imagem; 6 efeitos de imagem 3D)
+// 5 = 0.0.14 (9 efeitos de imagem: 5 líquidos + 4 em 3D)
 // Ficheiros antigos são convertidos ao abrir.
-constexpr int kFormatVersion = 4;
+constexpr int kFormatVersion = 5;
 
 std::string trim (const std::string& s)
 {
@@ -51,7 +52,9 @@ bool parseHexColor (const std::string& v, uint32_t& out)
 //------------------------------------------------------------------------------
 // Presets de fábrica. Os valores das listas são o número da opção:
 //   scene:     0 Nagasaki 1 Gaia 2 Draco 3 Imagem
-//   imagemode: 0 Relevo 3D 1 Janela 2 Blocos 3 Tecido 4 Túnel 5 Esfera
+//   imagemode: 0 Mármore 1 Arrasto 2 Derreter 3 Redemoinho 4 Cromado
+//              5 Relevo 3D 6 Janela 7 Túnel 8 Esfera
+//   imgspeed imgscale imgdetail imgflow imgcontrast imgmix (0..1) · imgmirror 0..3
 //   palette:   0 Espectro 1 Mono 2 Neon 3 Térmico 4 Personalizada
 //   symmetry:  0 Off 1 "2" 2 "3" 3 "4" 4 "5" 5 "6" 6 "8" 7 "12"
 //   lens:      0 Nenhuma 1 Película 2 Fuga de luz 3 Bokeh 4 Dupla exposição 5 Reflexo
@@ -89,12 +92,24 @@ const FactoryEntry kFactory[] = {
 	  "scene=2\npalette=3\nsymmetry=0\nsmoothing=0.45\nfeedback=0.30\nzoom=0.58\nrotation=0.56\n"
 	  "warp=0.00\nglitch=0.03\nbeat=0.80\nhue=0.00\nbrightness=0.60\nlens=1\nlensamount=0.30\ngrain=0.10\n"
 	  "tilt=0.35\nbloom=0.65\n" },
-	{ "Imagem em Relevo",
+	{ "Mármore Vivo",
 	  "scene=3\nimagemode=0\nimagetint=0.0\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.20\nzoom=0.50\n"
+	  "rotation=0.50\nwarp=0.30\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.60\nlens=0\nlensamount=0.30\n"
+	  "grain=0.04\ntilt=0.25\nbloom=0.40\nimgspeed=0.40\nimgscale=0.35\nimgdetail=0.65\nimgflow=0.60\nimgcontrast=0.55\nimgmix=1.0\nimgmirror=0\n" },
+	{ "Rorschach",
+	  "scene=3\nimagemode=0\nimagetint=0.0\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.20\nzoom=0.50\n"
+	  "rotation=0.50\nwarp=0.30\nglitch=0.00\nbeat=0.70\nhue=0.00\nbrightness=0.62\nlens=0\nlensamount=0.30\n"
+	  "grain=0.04\ntilt=0.25\nbloom=0.50\nimgspeed=0.35\nimgscale=0.45\nimgdetail=0.70\nimgflow=0.75\nimgcontrast=0.65\nimgmix=1.0\nimgmirror=3\n" },
+	{ "Metal Líquido",
+	  "scene=3\nimagemode=4\nimagetint=0.0\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.20\nzoom=0.50\n"
+	  "rotation=0.50\nwarp=0.30\nglitch=0.00\nbeat=0.65\nhue=0.00\nbrightness=0.60\nlens=0\nlensamount=0.30\n"
+	  "grain=0.03\ntilt=0.25\nbloom=0.60\nimgspeed=0.30\nimgscale=0.30\nimgdetail=0.55\nimgflow=0.55\nimgcontrast=0.55\nimgmix=1.0\nimgmirror=1\n" },
+	{ "Imagem em Relevo",
+	  "scene=3\nimagemode=5\nimagetint=0.0\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.20\nzoom=0.50\n"
 	  "rotation=0.50\nwarp=0.35\nglitch=0.00\nbeat=0.60\nhue=0.00\nbrightness=0.60\nlens=0\nlensamount=0.30\n"
 	  "grain=0.05\ntilt=0.25\nbloom=0.45\n" },
 	{ "Imagem Planeta",
-	  "scene=3\nimagemode=5\nimagetint=0.0\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.20\nzoom=0.50\n"
+	  "scene=3\nimagemode=8\nimagetint=0.0\npalette=4\nsymmetry=0\nsmoothing=0.50\nfeedback=0.20\nzoom=0.50\n"
 	  "rotation=0.52\nwarp=0.30\nglitch=0.00\nbeat=0.60\nhue=0.00\nbrightness=0.60\nlens=3\nlensamount=0.20\n"
 	  "grain=0.05\ntilt=0.30\nbloom=0.60\n" },
 };
@@ -218,9 +233,11 @@ bool parseLook (const std::string& text, Look& out)
 				if (id == kParamScene && formatVersion < 4)
 					index = convertScene (index, formatVersion < 2 ? SceneList::V008
 					                                               : (formatVersion < 3 ? SceneList::V011 : SceneList::V012));
-				// efeitos de imagem antigos (2D) → Relevo 3D
+				// efeitos de imagem antigos: 2D (→ Mármore) ou a lista de 6 da 0.0.13
 				if (id == kParamImageMode && formatVersion < 4)
 					index = 0;
+				else if (id == kParamImageMode && formatVersion < 5)
+					index = convertImageModeV013 (index);
 				look.values[i] = indexToNorm (index, spec.numItems);
 			}
 			else if (spec.kind == ParamKind::Toggle)

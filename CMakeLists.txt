@@ -24,7 +24,7 @@ if(NOT EXISTS "${vst3sdk_SOURCE_DIR}/CMakeLists.txt")
 endif()
 
 project(MugenVisualizer
-    VERSION 0.0.13
+    VERSION 0.0.14
     DESCRIPTION "Visualizador audio-reativo VST3 - Made by Mugen"
     LANGUAGES C CXX
 )

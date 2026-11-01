@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.13** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.14** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -31,14 +31,30 @@ Quatro cenas desenhadas na GPU em 3D a sério (raymarching): luz, reflexos, somb
 - **1 · Nagasaki** — um lago ao anoitecer. A câmara desliza sobre a água por uma fila infinita de **torii** lacados de vermelho (topo preto, como os verdadeiros). **Lanternas de papel** flutuam no lago (tōrō nagashi) e acendem cada uma com a sua banda do espetro; cada **beat atira uma pedra** à água e abre ondas; o lago é um **espelho** que reflete os torii, as lanternas e o céu. Ao fundo: **lua** grande, **Fuji** com neve, um **pagode** no monte, bruma em camadas. **Pétalas de sakura** caem em 3 profundidades (mais com os agudos, uma rajada em cada acento). Os graves empurram a câmara para a frente; os acentos acendem os torii à frente.
 - **2 · Gaia** — a **Mãe Terra** vista do espaço: continentes com florestas, desertos, cordilheiras com sombra, gelo nos polos, oceanos com o **brilho do sol**, **nuvens** que rodam mais depressa e fazem sombra, atmosfera azul com o **poente** na linha dia/noite. A Terra **respira** com a música: o verde das florestas cresce com os graves e médios; no lado da noite acendem-se **luzes de vida bioluminescentes** ao ritmo do espetro; **auroras** dançam nos polos com os agudos; **relâmpagos** nas nuvens nos beats. Uma **lua** orbita; estrelas e via láctea atrás.
 - **3 · Draco** — um **dragão sintético**: uma coluna vertebral biomecânica, infinita, a serpentear por um vazio de néon. Cada vértebra é um anel hexagonal de metal escuro com espinho dorsal e costelas, unidas por um **cordão de energia**. As arestas acendem com o espetro (cada vértebra ouve uma banda), um **pulso de luz corre pela espinha** em cada beat, **anéis holográficos** rodam à volta dela. Por baixo uma **grelha holográfica** infinita; no céu a **constelação do Dragão** ligada por linhas. A câmara voa ao lado da criatura; os graves aceleram o voo.
-- **4 · Imagem** — a tua imagem com **efeitos 3D reais** (controlo **Imagem**):
-  - **Relevo 3D** — a imagem vira um baixo-relevo: o claro sobe, com uma luz rasante que passeia, sombras suaves e reflexos.
-  - **Janela** — fotografia viva: a câmara balança e a imagem ganha profundidade com parallax verdadeiro (quase sem mexer nas cores).
-  - **Blocos** — a imagem feita de colunas 3D; cada coluna sobe com a sua banda do espetro.
-  - **Tecido** — a imagem impressa num pano que ondula com os graves.
-  - **Túnel** — a imagem forra as paredes de um túnel infinito.
-  - **Esfera** — a imagem embrulhada num planeta que roda, com luz, relevo e halo.
-  - **Distorção** = profundidade do relevo; **Tingir** pinta a imagem com a paleta. Com Tingir a 0 e Brilho por defeito, as cores são as do ficheiro.
+- **4 · Imagem** — cola (**⌘V**) ou arrasta qualquer imagem — um screenshot, uma capa, uma foto — e ela ganha vida com a música. 9 efeitos (controlo **Imagem**):
+  - **Líquidos** (a imagem derrete, flui e volta a formar-se ao ritmo — com uma "respiração" lenta, os graves derretem mais, os beats dão um empurrão):
+    - **Mármore** — a imagem vira tinta marmoreada que se enrola sobre si mesma.
+    - **Arrasto** — pinceladas: a imagem é arrastada ao longo de um campo de fluxo.
+    - **Derreter** — a imagem escorre para baixo em gotas.
+    - **Redemoinho** — três vórtices viajam e torcem a imagem.
+    - **Cromado** — mármore em metal líquido: relevo, reflexos de estúdio e brilho.
+  - **3D**: **Relevo 3D** (baixo-relevo com luz rasante e sombras), **Janela** (fotografia viva com parallax), **Túnel** (a imagem forra um túnel infinito), **Esfera** (um planeta com a tua imagem). As cores também derretem com a Fluidez.
+
+  **Secção IMAGEM do painel** (aparece só nesta cena, com os botões **Colar ⌘V**, **Limpar imagem** e **🎲 Imagem**):
+
+  | Controlo | O que faz |
+  |---|---|
+  | Imagem | o efeito (Mármore … Esfera) |
+  | Velocidade | rapidez do fluxo (os graves aceleram-no) |
+  | Escala | tamanho das formas: grandes manchas ↔ remoinhos finos |
+  | Detalhe | camadas do fluxo: liso ↔ muito detalhado |
+  | Fluidez | quanto a imagem derrete (0 = parada) |
+  | Contraste | contraste e intensidade das cores |
+  | Mistura | 0 = imagem original · 100% = só efeito |
+  | Espelho | Nenhum · Horizontal · Vertical · **Quádruplo** (manchas tipo Rorschach) |
+  | Tingir | pinta a imagem com a Paleta |
+
+  Nos efeitos 3D: **Distorção** = profundidade do relevo; Rotação/Inclinação/Zoom mexem a câmara.
 
 **Bloom** (todas as cenas): as luzes fortes espalham um brilho suave à volta. 0% = desligado.
 
@@ -166,9 +182,9 @@ Todos os controlos são automatizáveis na DAW. **Duplo-clique** ou **Alt + cliq
   - Letras brancas = memória com look; cinzentas = vazia; botão aceso = memória atual.
 - **Transição** (controlo no painel): Corte, 1 tempo, 2 tempos, 1, 2, 4 ou 8 compassos. Segue o tempo da DAW (ou o BPM estimado, ou 120). Durante a transição as **cenas e paletas fundem-se** e as lentes trocam suavemente; o canto mostra "Transição → …  %".
 - **Automação**: na DAW aparece o parâmetro **Memória** (Manual, A…H). Desenha-o no arranjo para mudar de look nas secções da música. "Manual" não muda nada.
-- **Biblioteca** (menu): 8 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
+- **Biblioteca** (menu): 11 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
   `~/Library/Application Support/Mugen/Mugen Visualizer/Presets/` (formato `.mvpreset`, texto simples — podes copiá-los para outro Mac). "Abrir pasta dos presets" abre-a no Finder.
-- Presets Mugen: Nagasaki ao Anoitecer, Nagasaki Néon, Gaia Viva, Gaia Aurora, Draco Síntese, Draco Rubro, Imagem em Relevo, Imagem Planeta.
+- Presets Mugen: Nagasaki ao Anoitecer, Nagasaki Néon, Gaia Viva, Gaia Aurora, Draco Síntese, Draco Rubro, **Mármore Vivo**, **Rorschach**, **Metal Líquido**, Imagem em Relevo, Imagem Planeta.
 - Presets, memórias e projetos de versões antigas continuam a abrir: as cenas antigas passam para a nova mais parecida (água, vidro e geometria sagrada → Nagasaki; natureza → Gaia; túneis, metal e máquinas → Draco; Imagem → Imagem com Relevo 3D).
 
 > Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena, Modo seguro, Notas MIDI e Aleatório (gatilho).
@@ -238,6 +254,7 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.14** — **imagem líquida**: 5 efeitos novos (Mármore, Arrasto, Derreter, Redemoinho, Cromado) + os 3D (Relevo 3D, Janela, Túnel, Esfera); 7 controlos próprios (Velocidade, Escala, Detalhe, Fluidez, Contraste, Mistura, Espelho) numa secção **IMAGEM** do painel que só aparece nesta cena, com Colar/Limpar/🎲; 3 presets novos. Projetos da 0.0.13 abrem com o mesmo efeito (Blocos → Relevo 3D, Tecido → Mármore).
 - **0.0.13** — **tudo novo**: saíram todas as cenas antigas; entram três cenas 3D originais — **Nagasaki**, **Gaia** e **Draco** — e a **Imagem** com 6 efeitos 3D reais (Relevo 3D, Janela, Blocos, Tecido, Túnel, Esfera); 8 presets Mugen novos. Projetos antigos abrem na cena nova mais parecida.
 - **0.0.12** — **otimização**: a análise do som saiu da thread de áudio (o Ableton só passa o som; o plugin analisa do lado gráfico e só quando há visuais abertos), pausa quando a janela não se vê, modo repouso sem som, galeria só anima o que está à vista, painel escondido não gasta nada; controlo **Desempenho** (Eco · Equilibrado · Máximo). Saíram as cenas **Réptil** e **Medusa** (ficam 15; projetos e presets antigos abrem na Templo e na Nébula).
 - **0.0.11** — visual "premium": motor com bloom, tonemap de cinema e resolução dinâmica; kit 3D partilhado (luz de estúdio, reflexos, sombras suaves, oclusão, pó com profundidade); cenas 3D novas **Mercúrio**, **Giroscópio** e **Medusa**; **Réptil refeito de raiz** (coroa de chifres, escamas iridescentes, abertura em 4 pétalas, ser de vidro com núcleo, halo e raios); controlo **Bloom**; 3 presets Mugen novos. Projetos da 0.0.10 abrem com a mesma cena.

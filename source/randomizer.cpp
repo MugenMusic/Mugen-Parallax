@@ -63,7 +63,9 @@ bool randomModeTouches (RandomMode mode, ParamId id)
 			return id == kParamScene || id == kParamImageMode || id == kParamImageTint || id == kParamZoom ||
 			       id == kParamRotation || id == kParamWarp || id == kParamHue || id == kParamPalette ||
 			       id == kParamLens || id == kParamLensAmount || id == kParamGrain || id == kParamGlitch ||
-			       id == kParamSymmetry || id == kParamFeedback || id == kParamBeatReact;
+			       id == kParamSymmetry || id == kParamFeedback || id == kParamBeatReact ||
+			       id == kParamImgSpeed || id == kParamImgScale || id == kParamImgDetail || id == kParamImgFlow ||
+			       id == kParamImgContrast || id == kParamImgMix || id == kParamImgMirror;
 	}
 	return false;
 }
@@ -134,7 +136,16 @@ void Randomizer::randomizeParam (Look& out, ParamId id, bool hasImage)
 			break;
 		case kParamLensAmount:  v = uni (0.25, 0.8); break;
 		case kParamGrain:       v = uni (0, 1) < 0.5 ? uni (0.0, 0.1) : uni (0.1, 0.5); break;
-		case kParamImageMode:   v = indexToNorm (pick (kNumImageModes), kNumImageModes); break;
+		case kParamImageMode:   // quase sempre um dos líquidos
+			v = indexToNorm (uni (0, 1) < 0.75 ? pick (kFirstImage3DMode) : kFirstImage3DMode + pick (kNumImageModes - kFirstImage3DMode), kNumImageModes);
+			break;
+		case kParamImgSpeed:    v = uni (0.2, 0.7); break;
+		case kParamImgScale:    v = uni (0.15, 0.7); break;
+		case kParamImgDetail:   v = uni (0.35, 0.95); break;
+		case kParamImgFlow:     v = uni (0.3, 0.9); break;
+		case kParamImgContrast: v = uni (0.35, 0.8); break;
+		case kParamImgMix:      v = uni (0, 1) < 0.85 ? 1.0 : uni (0.6, 1.0); break;
+		case kParamImgMirror:   v = indexToNorm (uni (0, 1) < 0.55 ? 0 : 1 + pick (kNumMirrors - 1), kNumMirrors); break;
 		case kParamImageTint:   v = uni (0, 1) < 0.5 ? 0.0 : uni (0.2, 0.8); break;
 		case kParamLineStyle:   v = indexToNorm (1 + pick (kNumLineStyles - 1), kNumLineStyles); break;
 		case kParamTilt:        v = uni (0, 1) < 0.3 ? uni (0.0, 0.1) : uni (0.15, 0.7); break;
@@ -224,10 +235,10 @@ Look Randomizer::next (const Look& current, RandomMode mode, bool hasImage)
 			// só a imagem: fica sempre na cena Imagem, com zoom/rotação pensados
 			// para fotografias (o "zero" destes controlos na imagem é 0.62 / 0.55)
 			cand.values[kParamScene] = indexToNorm (kSceneImage, kNumScenes);
-			cand.values[kParamZoom] = uni (0.50, 0.94);
-			cand.values[kParamRotation] = uni (0, 1) < 0.4 ? 0.55 : uni (0.43, 0.67);
-			cand.values[kParamWarp] = uni (0, 1) < 0.4 ? uni (0.0, 0.1) : uni (0.1, 0.6);
-			cand.values[kParamSymmetry] = indexToNorm (uni (0, 1) < 0.6 ? 0 : 1 + pick (kNumSymmetries - 1), kNumSymmetries);
+			cand.values[kParamZoom] = uni (0.40, 0.65);
+			cand.values[kParamRotation] = uni (0.42, 0.58);
+			cand.values[kParamWarp] = uni (0.1, 0.6);
+			cand.values[kParamSymmetry] = indexToNorm (uni (0, 1) < 0.85 ? 0 : 1 + pick (kNumSymmetries - 1), kNumSymmetries);
 		}
 		const bool colorsAllowed = mode == RandomMode::All || mode == RandomMode::AllButScene ||
 		                           mode == RandomMode::SceneColors || mode == RandomMode::Image;

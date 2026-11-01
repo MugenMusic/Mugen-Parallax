@@ -16,6 +16,33 @@ const char* const kSceneNames[kNumScenes] = {
 };
 
 const char* const kPerformanceNames[kNumPerformance] = { "Eco", "Equilibrado", "Máximo" };
+const char* const kMirrorNames[kNumMirrors] = { "Nenhum", "Horizontal", "Vertical", "Quádruplo" };
+
+// 0.0.13 → 0.0.14: Relevo 3D, Janela, Blocos→Relevo, Tecido→Mármore, Túnel, Esfera
+int convertImageModeV013 (int oldIndex)
+{
+	static const int kMap[kNumImageModesV013] = { 5, 6, 5, 0, 7, 8 };
+	return kMap[std::clamp (oldIndex, 0, kNumImageModesV013 - 1)];
+}
+
+bool paramIsImageOnly (ParamId id)
+{
+	switch (id)
+	{
+		case kParamImageMode:
+		case kParamImageTint:
+		case kParamImgSpeed:
+		case kParamImgScale:
+		case kParamImgDetail:
+		case kParamImgFlow:
+		case kParamImgContrast:
+		case kParamImgMix:
+		case kParamImgMirror:
+			return true;
+		default:
+			return false;
+	}
+}
 
 //------------------------------------------------------------------------------
 // Lista antiga (0.0.8):  0 Túnel 1 Nébula 2 Grelha 3 Órbita 4 Onda 5 Maré
@@ -142,7 +169,8 @@ const char* const kMidiModeNames[kNumMidiModes] = {
 };
 
 const char* const kImageModeNames[kNumImageModes] = {
-	"Relevo 3D", "Janela", "Blocos", "Tecido", "Túnel", "Esfera"
+	"Mármore", "Arrasto", "Derreter", "Redemoinho", "Cromado",
+	"Relevo 3D", "Janela", "Túnel", "Esfera"
 };
 
 const char* const kLineStyleNames[kNumLineStyles] = {
@@ -208,6 +236,13 @@ static const ParamSpec kSpecs[kNumParams] = {
 	{ kParamTilt,        "Inclinação",          "Inclinação",  ParamKind::Percent, 0.25, 0, nullptr,          0.0,   1.0,  true },
 	{ kParamPerformance, "Desempenho",          "Desempenho",  ParamKind::List,    indexToNormStatic (1, kNumPerformance), kNumPerformance, kPerformanceNames, 0.0, 0.0, false },
 	{ kParamBloom,       "Bloom (brilho difuso)", "Bloom",     ParamKind::Percent, 0.50, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamImgSpeed,    "Imagem: velocidade",  "Velocidade",  ParamKind::Percent, 0.40, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamImgScale,    "Imagem: escala",      "Escala",      ParamKind::Percent, 0.35, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamImgDetail,   "Imagem: detalhe",     "Detalhe",     ParamKind::Percent, 0.60, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamImgFlow,     "Imagem: fluidez",     "Fluidez",     ParamKind::Percent, 0.55, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamImgContrast, "Imagem: contraste",   "Contraste",   ParamKind::Percent, 0.50, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamImgMix,      "Imagem: mistura",     "Mistura",     ParamKind::Percent, 1.00, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamImgMirror,   "Imagem: espelho",     "Espelho",     ParamKind::List,    0.0,  kNumMirrors, kMirrorNames, 0.0, 0.0, true },
 };
 
 //------------------------------------------------------------------------------
@@ -267,6 +302,13 @@ const char* paramKey (ParamId id)
 		case kParamTilt: return "tilt";
 		case kParamPerformance: return "performance";
 		case kParamBloom: return "bloom";
+		case kParamImgSpeed: return "imgspeed";
+		case kParamImgScale: return "imgscale";
+		case kParamImgDetail: return "imgdetail";
+		case kParamImgFlow: return "imgflow";
+		case kParamImgContrast: return "imgcontrast";
+		case kParamImgMix: return "imgmix";
+		case kParamImgMirror: return "imgmirror";
 		case kNumParams: break;
 	}
 	return "";

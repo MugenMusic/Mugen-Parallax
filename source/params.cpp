@@ -13,9 +13,11 @@ namespace Mugen {
 
 const char* const kSceneNames[kNumScenes] = {
 	"Túnel", "Nébula", "Órbita", "Maré", "Vitral", "Pólen",
-	"Sólidos", "Yantra", "Áurea", "Imagem", "Metatron", "Toro", "Templo", "Réptil",
-	"Mercúrio", "Giroscópio", "Medusa"
+	"Sólidos", "Yantra", "Áurea", "Imagem", "Metatron", "Toro", "Templo",
+	"Mercúrio", "Giroscópio"
 };
+
+const char* const kPerformanceNames[kNumPerformance] = { "Eco", "Equilibrado", "Máximo" };
 
 //------------------------------------------------------------------------------
 // Lista antiga (0.0.8):  0 Túnel 1 Nébula 2 Grelha 3 Órbita 4 Onda 5 Maré
@@ -28,9 +30,56 @@ int legacySceneCount (int stateVersion)
 	if (stateVersion < 6) return 10;
 	if (stateVersion < 7) return 15;
 	if (stateVersion < 8) return 17;
-	if (stateVersion < 9) return 18;
-	if (stateVersion < 10) return 13; // 0.0.9
-	return 14;                         // 0.0.10
+	// até à 0.0.8 a lista foi crescendo: cada versão guardava menos cenas
+	if (stateVersion < 2) return 5;
+	if (stateVersion < 5) return 7;
+	if (stateVersion < 6) return 10;
+	if (stateVersion < 7) return 15;
+	if (stateVersion < 8) return 17;
+	return sceneListCount (sceneListForState (stateVersion));
+}
+
+SceneList sceneListForState (int stateVersion)
+{
+	if (stateVersion < 9) return SceneList::V008;
+	if (stateVersion < 10) return SceneList::V009;
+	if (stateVersion < 11) return SceneList::V010;
+	return SceneList::V011;
+}
+
+int sceneListCount (SceneList list)
+{
+	switch (list)
+	{
+		case SceneList::V008: return 18;
+		case SceneList::V009: return 13;
+		case SceneList::V010: return 14;
+		case SceneList::V011: return 17;
+	}
+	return kNumScenes;
+}
+
+// As cenas 0..12 da 0.0.9 continuam iguais. Réptil → Templo (também 3D),
+// Medusa → Nébula (orgânica, a flutuar).
+int convertScene (int oldIndex, SceneList list)
+{
+	const int n = sceneListCount (list);
+	if (oldIndex < 0)
+		oldIndex = 0;
+	if (oldIndex >= n)
+		oldIndex = n - 1;
+	switch (list)
+	{
+		case SceneList::V008: return legacySceneToCurrent (oldIndex);
+		case SceneList::V009: return oldIndex;
+		case SceneList::V010: return oldIndex == 13 ? 12 : oldIndex;
+		case SceneList::V011:
+		{
+			static const int kMap[17] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 14, 1 };
+			return kMap[oldIndex];
+		}
+	}
+	return std::clamp (oldIndex, 0, kNumScenes - 1);
 }
 
 int legacySceneToCurrent (int oldIndex)
@@ -147,7 +196,7 @@ static const ParamSpec kSpecs[kNumParams] = {
 	{ kParamRandomTrigger, "Aleatório (gatilho)", "Aleatório",  ParamKind::Toggle,  0.0,  0, nullptr,          0.0,   1.0,  true },
 	{ kParamLineStyle,   "Traço",               "Traço",       ParamKind::List,    indexToNormStatic (1, kNumLineStyles), kNumLineStyles, kLineStyleNames, 0.0, 0.0, true },
 	{ kParamTilt,        "Inclinação",          "Inclinação",  ParamKind::Percent, 0.25, 0, nullptr,          0.0,   1.0,  true },
-	{ kParamOpen,        "Abertura (Réptil)",   "Abertura",    ParamKind::Percent, 0.50, 0, nullptr,          0.0,   1.0,  true },
+	{ kParamPerformance, "Desempenho",          "Desempenho",  ParamKind::List,    indexToNormStatic (1, kNumPerformance), kNumPerformance, kPerformanceNames, 0.0, 0.0, false },
 	{ kParamBloom,       "Bloom (brilho difuso)", "Bloom",     ParamKind::Percent, 0.50, 0, nullptr,          0.0,   1.0,  true },
 };
 
@@ -165,6 +214,7 @@ bool paramInLook (ParamId id)
 		case kParamTransition:
 		case kParamMidiMode:
 		case kParamRandomTrigger:
+		case kParamPerformance:
 		case kNumParams:
 			return false;
 		default:
@@ -204,7 +254,7 @@ const char* paramKey (ParamId id)
 		case kParamRandomTrigger: return "randomtrigger";
 		case kParamLineStyle: return "linestyle";
 		case kParamTilt: return "tilt";
-		case kParamOpen: return "open";
+		case kParamPerformance: return "performance";
 		case kParamBloom: return "bloom";
 		case kNumParams: break;
 	}

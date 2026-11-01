@@ -27,8 +27,8 @@
 //   40 proporção da imagem (largura/altura) 41 modo de imagem 42 há imagem (0/1)
 //   43 peso da cena Imagem (0..1, conta com a fusão de cenas) 44 ângulo da imagem
 //   45 zoom da imagem 46 Tingir 47 estilo do traço 48 inclinação (rad)
-//   49 calma do feedback (peso das cenas Imagem + Réptil) 50 abertura da cabeça (0..1)
-//   51,52 posição do rato (mesmo espaço que p) 53 rato recente (0..1) 54 bloom 55 reservado
+//   49 calma do feedback (peso das cenas-objeto: Imagem e 3D) 50..53 livres
+//   54 bloom 55 desempenho (0 Eco · 1 Equilibrado · 2 Máximo)
 //  buffer 7 (feedback): 56 vértices dos Sólidos já projetados (x, y, profundidade, sólido)
 //  textura 1 (feedback): a imagem arrastada/colada
 //  buffer 1: 64 bandas   buffer 2: 256 pontos de onda   buffer 3: 64 picos
@@ -1191,7 +1191,7 @@ float3 rpRotX (float3 p, float a)
 
 // ===========================================================================
 //  KIT 3D (0.0.11) — luz de estúdio, materiais e pó com profundidade,
-//  partilhado pelas cenas 3D (Réptil, Mercúrio, Giroscópio, Medusa)
+//  partilhado pelas cenas 3D (Mercúrio, Giroscópio, e as que vierem)
 // ===========================================================================
 
 // Ambiente de estúdio (o que as superfícies refletem): gradiente escuro,
@@ -1255,7 +1255,7 @@ float3 kitRay (float3 ro, float3 target, float2 sp, float focal, thread float3& 
 }
 
 // ===========================================================================
-// 14 — Mercúrio: metal líquido. Sete gotas de mercúrio cromado orbitam e
+// 13 — Mercúrio: metal líquido. Sete gotas de mercúrio cromado orbitam e
 //      fundem-se numa só peça; os graves fazem-nas colar mais, cada banda do
 //      espetro incha uma gota, os médios ondulam a superfície, os acentos
 //      afastam-nas. Reflexos de estúdio, película iridescente, sombra suave
@@ -1334,8 +1334,11 @@ float3 sceneMercury (float2 p, constant float* U, constant float* S, int pal, fl
     float tt = max (0.0, -bb - sqrt (disc));
     float tEnd = -bb + sqrt (disc);
     bool hit = false;
+    const int maxSteps = U[55] < 0.5 ? 44 : 72;   // modo Eco: menos passos
     for (int i = 0; i < 72; ++i)
     {
+        if (i >= maxSteps)
+            break;
         float d = mercMap (ro + rd * tt, B, k, t, ripple);
         if (d < 0.0006 * (1.0 + tt))
         {
@@ -1381,416 +1384,8 @@ float3 sceneMercury (float2 p, constant float* U, constant float* S, int pal, fl
     c3 += palette (C, U, 0.75, pal, hue) * (1.0 - ao) * beat * 0.8;
     return c3;
 }
-// 13 — Réptil (refeita na 0.0.11): retrato de um ser reptiliano em 3D.
-//      * cabeça de lagarto: focinho comprido, arcadas pesadas, coroa de
-//        chifres curvos de marfim, pescoço com placas de armadura e ombros
-//      * pele de escamas iridescentes (mudam de cor com o ângulo), luz que
-//        atravessa a pele nas bordas, reflexo molhado, sombras suaves e oclusão
-//      * olhos de fenda que seguem o rato (ou passeiam e piscam nos beats)
-//      * a cabeça abre-se em 4 PÉTALAS (controlo Abertura: 0 fechada · 50%
-//        com a música · 100% aberta) e revela um ser de VIDRO com um núcleo
-//        de energia a pulsar lá dentro
-//      * cenário: halo dourado gravado que roda, raios de luz por trás, aura,
-//        nevoeiro em baixo e esporos a flutuar com profundidade
-float3 rpEyeSpace (float3 q)
-{
-    float3 e = q - float3 (0.150, 0.0, 0.325);
-    e.xy = rot2 (0.36) * e.xy;
-    return e;
-}
-
-// mat: 0 pele · 1 olho · 6 chifre
-float reptileHead (float3 p, float bass, thread float& eye, thread int& part, bool withBody)
-{
-    float3 q = float3 (abs (p.x), p.y, p.z);
-    part = 0;
-
-    // crânio alongado para trás
-    float3 c = p - float3 (0.0, 0.14, -0.20);
-    c.yz = rot2 (-0.50) * c.yz;
-    float d = rpEllipsoid (c, float3 (0.33, 0.37, 0.60));
-    // rosto e focinho comprido de lagarto
-    d = rpSmin (d, rpEllipsoid (p - float3 (0.0, -0.10, 0.14), float3 (0.25, 0.27, 0.28)), 0.16);
-    d = rpSmin (d, rpEllipsoid (p - float3 (0.0, -0.17, 0.34), float3 (0.15, 0.115, 0.24)), 0.12);
-    // mandíbula inferior, um pouco separada
-    float jaw = rpEllipsoid (p - float3 (0.0, -0.30, 0.22), float3 (0.17, 0.08, 0.26));
-    d = rpSmin (d, jaw, 0.06);
-    d = rpSmax (d, -rpEllipsoid (p - float3 (0.0, -0.245, 0.40), float3 (0.14, 0.006, 0.16)), 0.008);   // boca
-    // maçãs do rosto e arcadas pesadas
-    d = rpSmin (d, rpEllipsoid (q - float3 (0.18, -0.10, 0.16), float3 (0.09, 0.06, 0.13)), 0.07);
-    d = rpSmin (d, rpCapsule (q, float3 (0.03, 0.085, 0.40), float3 (0.25, 0.075, 0.22), 0.038), 0.05);
-    // quilha central e cristas laterais
-    d = rpSmin (d, rpCapsule (q, float3 (0.0, 0.20, 0.25), float3 (0.0, 0.60, -0.32), 0.026), 0.05);
-    d = rpSmin (d, rpCapsule (q, float3 (0.09, 0.15, 0.28), float3 (0.17, 0.48, -0.50), 0.024), 0.05);
-    // órbitas e narinas
-    float3 e = rpEyeSpace (q);
-    d = rpSmax (d, -rpEllipsoid (e, float3 (0.15, 0.078, 0.10)), 0.022);
-    d = rpSmax (d, -rpEllipsoid (q - float3 (0.045, -0.13, 0.565), float3 (0.012, 0.022, 0.04)), 0.01);
-
-    // pescoço com placas, e ombros
-    if (withBody && p.y < -0.10)
-    {
-        float neck = rpCapsule (p, float3 (0.0, -0.38, -0.10), float3 (0.0, -1.0, -0.14), 0.16);
-        neck -= 0.012 * smoothstep (0.3, 1.0, sin (p.y * 34.0)) * smoothstep (-0.05, 0.1, p.z + 0.05);
-        d = rpSmin (d, neck, 0.10);
-        d = rpSmin (d, rpEllipsoid (p - float3 (0.0, -1.12, -0.14), float3 (0.66, 0.21, 0.32)), 0.24);
-    }
-
-    // coroa de chifres curvos (três pares, a varrer para trás)
-    if (p.y > 0.0 && p.z < 0.15)
-    {
-        for (int i = 0; i < 3; ++i)
-        {
-            float fi = float (i);
-            float3 a = float3 (0.11 + 0.06 * fi, 0.42 - 0.13 * fi, -0.28 - 0.12 * fi);
-            float3 b = a + float3 (0.07 + 0.06 * fi, 0.24 - 0.07 * fi, -0.26);
-            float3 cc = b + float3 (0.01 + 0.05 * fi, 0.10 - 0.08 * fi, -0.26);
-            float3 pa = q - a;
-            float3 ba = b - a;
-            float h = clamp (dot (pa, ba) / dot (ba, ba), 0.0, 1.0);
-            float h1 = length (pa - ba * h) - mix (0.05, 0.03, h);
-            float3 pb = q - b;
-            float3 cb = cc - b;
-            float h2 = clamp (dot (pb, cb) / dot (cb, cb), 0.0, 1.0);
-            float h2d = length (pb - cb * h2) - mix (0.03, 0.003, h2);
-            float horn = min (h1, h2d);
-            if (horn < d)
-                part = 6;
-            d = rpSmin (d, horn, 0.025);
-        }
-    }
-
-    eye = rpEllipsoid (e + float3 (0.0, 0.0, 0.02), float3 (0.134, 0.068, 0.08));
-    if (eye < d)
-        part = 1;
-    return min (d, eye);
-}
-
-// mat: 0 pele · 1 olho · 2 corte · 3 vidro · 4 núcleo · 5 gola · 6 chifre
-struct RpHit
-{
-    float d;
-    int mat;
-    float3 local;
-};
-
-constant float kRpSplitY = 0.20;   // acima dos olhos: a cara abre ao meio, o crânio abre para cima
-
-RpHit reptileMap (float3 p, float open, float bass)
-{
-    RpHit h;
-    h.mat = 0;
-    h.local = p;
-    const float shell = 0.03;
-    float eye;
-    int part;
-
-    if (open < 0.002)
-    {
-        h.d = reptileHead (p, bass, eye, part, true);
-        h.mat = part;
-        return h;
-    }
-
-    // pescoço e ombros ficam no lugar (só a cabeça abre)
-    float bodyD = 1.0e9;
-    if (p.y < -0.10)
-    {
-        bodyD = rpCapsule (p, float3 (0.0, -0.42, -0.10), float3 (0.0, -1.0, -0.14), 0.16);
-        bodyD -= 0.012 * smoothstep (0.3, 1.0, sin (p.y * 34.0)) * smoothstep (-0.05, 0.1, p.z + 0.05);
-        bodyD = rpSmin (bodyD, rpEllipsoid (p - float3 (0.0, -1.12, -0.14), float3 (0.66, 0.21, 0.32)), 0.24);
-    }
-
-    // aberta: só se calcula a pétala do quadrante onde o ponto está
-    float sx = p.x < 0.0 ? -1.0 : 1.0;
-    float sy = p.y < kRpSplitY ? -1.0 : 1.0;
-    float3 hp = p - float3 (sx * open * 0.20, sy * open * 0.14, 0.0);
-    float3 hinge = float3 (0.0, kRpSplitY, -0.65);
-    float3 rel = hp - hinge;
-    rel.xz = rot2 (sx * open * 0.55) * rel.xz;
-    rel.yz = rot2 (-sy * open * 0.42) * rel.yz;
-    hp = rel + hinge;
-    float body = reptileHead (hp, bass, eye, part, false);
-    float innerWall = -(body + shell);
-    float hollow = max (body, innerWall);
-    float cut = max (-sx * hp.x, -sy * (hp.y - kRpSplitY));
-    float d = max (hollow, cut);
-    // nunca saltar para o quadrante vizinho (lá manda outra pétala)
-    float guard = min (abs (p.x), abs (p.y - kRpSplitY)) + 0.004;
-    h.d = min (d, guard);
-    h.mat = (cut > hollow - 0.001 || innerWall > body) ? 2 : part;   // corte e parede de dentro: obsidiana
-    h.local = hp;
-    if (bodyD < h.d)
-    {
-        h.d = bodyD;
-        h.mat = 0;
-        h.local = p;
-    }
-
-    // o ser de vidro lá dentro (só se calcula perto dele)
-    const float s = 0.72;
-    float3 ic = float3 (0.0, -0.02, 0.06 + open * 0.10);
-    float3 ip = (p - ic) / s;
-    if (length (ip - float3 (0.0, -0.2, -0.1)) < 1.25)
-    {
-        float ieye;
-        int ipart;
-        float di = reptileHead (ip, 0.0, ieye, ipart, false) * s;
-        if (di < h.d)
-        {
-            h.d = di;
-            h.mat = 3;
-            h.local = ip;
-        }
-    }
-    return h;
-}
-
-// Escamas hexagonais: distância à junta e id da escama
-float rpHexEdge (float2 uv, thread float2& id)
-{
-    const float2 s = float2 (1.0, 1.7320508);
-    float2 a = uv - s * floor (uv / s) - 0.5 * s;
-    float2 b = (uv - 0.5 * s) - s * floor ((uv - 0.5 * s) / s) - 0.5 * s;
-    float2 gv = dot (a, a) < dot (b, b) ? a : b;
-    id = uv - gv;
-    float2 g = abs (gv);
-    float hexd = max (dot (g, normalize (float2 (1.0, 1.7320508))), g.x);
-    return 0.5 - hexd;
-}
-
-float3 sceneReptile (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float beat = U[11] * U[20];
-    float open = clamp (U[50], 0.0, 1.0);
-    float bass = U[6];
-    float2 sp = float2 (p.x, -p.y);
-    float recent = clamp (U[53], 0.0, 1.0);
-    float2 mouse = float2 (U[51], -U[52]);
-
-    // --- cenário ----------------------------------------------------------
-    float3 col = mix (palette (C, U, 0.02, pal, hue) * 0.05, palette (C, U, 0.25, pal, hue) * 0.10,
-                      float3 (smoothstep (-0.6, 0.6, sp.y)));
-    float2 hc = sp - float2 (0.0, 0.10);
-    float hr = length (hc);
-    float ha = atan2 (hc.y, hc.x);
-    // aura por trás da cabeça
-    col += palette (C, U, 0.62, pal, hue) * exp (-hr * 3.5) * (0.06 + 0.12 * open + 0.10 * bass);
-    // raios de luz a sair de trás
-    float rays = pow (vnoise (float2 (ha * 7.0, t * 0.12)), 3.0) * 1.6 + pow (vnoise (float2 (ha * 15.0 + 3.0, -t * 0.09)), 4.0);
-    col += palette (C, U, 0.70, pal, hue) * rays * smoothstep (0.08, 0.3, hr) * exp (-hr * 2.2) * (0.05 + 0.12 * open + 0.10 * U[4]);
-    // halo dourado gravado (anel duplo com runas e marcas que rodam)
-    {
-        float R = 0.40;
-        float ring = exp (-sq ((hr - R) / 0.0035)) + exp (-sq ((hr - R - 0.032) / 0.0025)) * 0.7;
-        float ra = ha + t * 0.04;
-        float ticks = smoothstep (0.6, 1.0, abs (cos (ra * 36.0))) * step (abs (hr - R - 0.016), 0.012);
-        float runes = step (0.55, hash21 (float2 (floor (ra * 24.0 / 6.2831853 * 3.0), 3.0))) *
-                      step (abs (hr - R - 0.016), 0.007) * step (0.3, fract (ra * 72.0 / 6.2831853));
-        float e = specAt (S, fract (ra / 6.2831853));
-        float3 gold = palette (C, U, 0.50, pal, hue);
-        col += gold * (ring * (0.35 + 0.6 * e) + ticks * 0.2 + runes * (0.12 + 0.8 * e)) * (0.6 + 0.4 * beat);
-    }
-    col += kitDust (sp, t, U[25] * 0.1, U, S, C, pal, hue);
-
-    // --- câmara -----------------------------------------------------------
-    float yaw = 0.30 * sin (t * 0.12) + U[17] * 0.8 + mouse.x * 0.35 * recent;
-    float pitch = (U[48] - 0.25) * 0.9 + 0.05 * sin (t * 0.1) - mouse.y * 0.2 * recent;
-    float dist = 3.8 - U[16] * 0.8 - beat * 0.04;
-    float3 ro = float3 (0.0, -0.08, dist);
-    float3 rd = normalize (float3 (sp, -1.85));
-    float3 hro = rpRotX (rpRotY (ro, -yaw), -pitch);
-    float3 hrd = rpRotX (rpRotY (rd, -yaw), -pitch);
-    hro.y -= sin (t * 0.8) * 0.015 + bass * 0.02;
-
-    const float3 bc = float3 (0.0, -0.25, -0.15);
-    float br = 1.45 + 0.45 * open;
-    float3 oc = hro - bc;
-    float bb = dot (oc, hrd);
-    float disc = bb * bb - (dot (oc, oc) - br * br);
-    bool hit = false;
-    RpHit hh;
-    hh.mat = 0;
-    hh.local = float3 (0.0);
-    float tt = 0.0;
-    if (disc > 0.0)
-    {
-        tt = max (0.0, -bb - sqrt (disc));
-        float tEnd = -bb + sqrt (disc);
-        for (int i = 0; i < 90; ++i)
-        {
-            hh = reptileMap (hro + hrd * tt, open, bass);
-            if (hh.d < 0.0006 * (1.0 + tt))
-            {
-                hit = true;
-                break;
-            }
-            tt += hh.d * 0.85;
-            if (tt > tEnd)
-                break;
-        }
-    }
-
-    // núcleo de energia (dentro do ser de vidro): brilho visto através do vidro
-    const float s = 0.72;
-    float3 coreP = float3 (0.0, -0.02, 0.06 + open * 0.10) + float3 (0.0, 0.16, -0.12) * s;
-    float3 toCore = coreP - hro;
-    float along = dot (toCore, hrd);
-    float cd = length (toCore - hrd * along);
-    float wake = smoothstep (0.1, 0.6, open);
-    float3 coreC = palette (C, U, 0.80, pal, hue);
-    float coreGlow = (exp (-sq (cd / 0.04)) * 1.4 + exp (-cd * 22.0) * 0.25) * wake * (0.6 + 1.4 * beat + 0.8 * bass);
-    bool coreVisible = !hit || hh.mat == 3 || tt > along;
-
-    // nevoeiro em baixo (à frente de tudo)
-    float fog = (1.0 - smoothstep (-0.5, -0.15, sp.y)) * (0.5 + 0.5 * vnoise (float2 (sp.x * 3.0 + t * 0.1, t * 0.05)));
-    float3 fogC = palette (C, U, 0.30, pal, hue) * 0.12;
-
-    if (!hit)
-    {
-        col += coreC * coreGlow * 0.3;
-        return mix (col, fogC, float3 (fog * 0.6));
-    }
-
-    float3 pos = hro + hrd * tt;
-    const float2 k2 = float2 (1.0, -1.0);
-    const float ne = 0.0014;
-    float3 n = normalize (k2.xyy * reptileMap (pos + k2.xyy * ne, open, bass).d +
-                          k2.yyx * reptileMap (pos + k2.yyx * ne, open, bass).d +
-                          k2.yxy * reptileMap (pos + k2.yxy * ne, open, bass).d +
-                          k2.xxx * reptileMap (pos + k2.xxx * ne, open, bass).d);
-    float3 v = -hrd;
-    float ndv = max (dot (n, v), 0.0);
-    float3 Lk = normalize (float3 (-0.55, 0.70, 0.55));
-    float3 lp = hh.local;
-    float3 q = float3 (abs (lp.x), lp.y, lp.z);
-
-    // oclusão ambiente
-    float ao = 0.0;
-    for (int i = 1; i <= 4; ++i)
-    {
-        float hgt = 0.035 * float (i);
-        ao += (hgt - reptileMap (pos + n * hgt, open, bass).d) / exp2 (float (i));
-    }
-    ao = clamp (1.0 - 2.5 * ao, 0.0, 1.0);
-    // sombra suave da luz principal
-    float sh = 1.0;
-    {
-        float st = 0.02;
-        for (int i = 0; i < 14; ++i)
-        {
-            float hgt = reptileMap (pos + Lk * st, open, bass).d;
-            sh = min (sh, 8.0 * hgt / st);
-            st += clamp (hgt, 0.02, 0.12);
-            if (sh < 0.02 || st > 1.2)
-                break;
-        }
-        sh = clamp (sh, 0.0, 1.0);
-    }
-    float diff = max (dot (n, Lk), 0.0) * sh;
-    float fres = pow (1.0 - ndv, 4.0);
-    float3 env = kitEnv (reflect (hrd, n), U, C, pal, hue);
-    float3 gold = palette (C, U, 0.50, pal, hue);
-    float3 rim = palette (C, U, 0.70, pal, hue);
-
-    // olhar
-    float sacc = floor (U[24] * 0.5);
-    float2 wander = float2 (sin (t * 0.37 + U[27]) * 0.5 + (hash21 (float2 (sacc, 1.3)) - 0.5) * 0.6,
-                            cos (t * 0.29) * 0.3 + (hash21 (float2 (sacc, 7.1)) - 0.5) * 0.4);
-    float2 look = mix (wander, clamp (mouse * 2.2, float2 (-1.0), float2 (1.0)), float2 (recent));
-    float blink = (hash21 (float2 (floor (U[24]), 4.2)) < 0.18) ? smoothstep (0.35, 0.9, U[11]) : 0.0;
-
-    float3 c3;
-    if (hh.mat == 0)
-    {
-        // pele de escamas: maiores no crânio, finas no pescoço
-        float2 suv = float2 (atan2 (lp.x, lp.z) * 6.0, lp.y * 19.0) * (lp.y > 0.1 ? 0.85 : 1.2);
-        float2 sid;
-        float edgeD = rpHexEdge (suv, sid);
-        float sh2 = hash21 (sid);
-        float seam = 1.0 - smoothstep (0.0, 0.07, edgeD);
-        float dome = smoothstep (0.0, 0.35, edgeD);                         // cada escama é abaulada
-        float band = specAt (S, fract (sh2 + sid.y * 0.03));
-        float3 albedo = palette (C, U, 0.25 + sh2 * 0.05 + q.y * 0.06, pal, hue) * (0.55 + 0.45 * dome);
-        float3 film = kitThinFilm (ndv, sh2 * 0.15 + t * 0.02 + U[9] * 0.3, U, C, pal, hue);
-        float wrapD = max (dot (n, Lk) * 0.5 + 0.5, 0.0);
-        float3 sss = palette (C, U, 0.90, pal, hue) * pow (1.0 - ndv, 2.0) * (0.3 + 0.7 * wrapD) * 0.35;   // luz a atravessar a pele
-        c3 = albedo * (0.03 + 0.80 * diff + 0.22 * kitEnv (n, U, C, pal, hue));
-        c3 += float3 (1.0) * pow (max (dot (reflect (-Lk, n), v), 0.0), 30.0) * sh * dome * 0.35;   // brilho de cada escama
-        c3 += sss;
-        c3 += env * (0.04 + 0.6 * fres) * (0.6 + 0.4 * dome);              // pele molhada
-        c3 += film * fres * 0.35;                                            // iridescência
-        c3 *= 0.35 + 0.65 * ao;
-        c3 *= 1.0 - 0.5 * seam;
-        c3 += gold * seam * band * band * (1.0 + 1.2 * beat) * 0.9;         // juntas que acendem
-        c3 += rim * pow (1.0 - ndv, 3.0) * (0.25 + 0.8 * U[8]);            // luz de recorte
-    }
-    else if (hh.mat == 6)
-    {
-        // chifres: marfim polido com anéis e pontas de ouro
-        float tip = smoothstep (0.75, 1.05, lp.y - lp.z * 0.45);
-        float rings = 0.85 + 0.15 * sin ((lp.y - lp.z) * 60.0);
-        float3 ivory = mix (float3 (0.85, 0.80, 0.70), palette (C, U, 0.50, pal, hue), float3 (0.35));
-        c3 = ivory * rings * (0.06 + 0.75 * diff + 0.2 * kitEnv (n, U, C, pal, hue));
-        c3 += env * (0.05 + 0.6 * pow (1.0 - ndv, 4.0));
-        c3 += gold * tip * (0.4 + 0.8 * diff + 0.8 * beat);
-        c3 *= 0.45 + 0.55 * ao;
-    }
-    else if (hh.mat == 2)
-    {
-        // corte das pétalas: obsidiana com circuitos de luz
-        // veias de luz orgânicas (ruído) em vez de uma grelha
-        float vn = vnoise (lp.yz * 7.0 + float2 (t * 0.15, 0.0)) + 0.5 * vnoise (lp.xy * 15.0 - t * 0.1);
-        float vein = exp (-sq ((vn - 0.75) / 0.035));
-        c3 = palette (C, U, 0.02, pal, hue) * 0.12 * (0.3 + diff) + env * 0.08 * (0.2 + fres);
-        c3 += rim * vein * (0.15 + 1.2 * U[7] + 0.6 * beat) * open;
-    }
-    else if (hh.mat == 3)
-    {
-        // ser de vidro: refração do estúdio, reflexo nas bordas, núcleo por trás
-        float3 rf = refract (hrd, n, 0.75);
-        float3 inside = kitEnv (rf, U, C, pal, hue) * palette (C, U, 0.62, pal, hue);
-        float caust = vnoise (lp.xy * 9.0 + float2 (0.0, t * 0.6)) * vnoise (lp.zy * 7.0 - t * 0.4);
-        c3 = inside * 0.08 + env * pow (1.0 - ndv, 3.0) * 1.0;
-        c3 += float3 (1.0) * pow (max (dot (reflect (-Lk, n), v), 0.0), 60.0) * 1.5;   // brilho do vidro
-        c3 += rim * pow (1.0 - ndv, 5.0) * (0.5 + 1.4 * wake);                    // contorno de vidro
-        c3 += rim * caust * caust * (0.2 + 1.2 * U[7]) * wake * 0.6;              // luz a correr por dentro
-        // olhos de luz
-        float3 ie = rpEyeSpace (q);
-        float eyeG = exp (-dot (ie.xy / float2 (0.12, 0.06), ie.xy / float2 (0.12, 0.06)) * 1.5) * step (abs (ie.z), 0.12);
-        c3 += coreC * eyeG * (0.25 + 1.3 * wake * (0.6 + beat));
-    }
-    else
-    {
-        // olhos: íris luminosa com aro de ouro; pupila em fenda que fecha com o volume
-        float3 e = rpEyeSpace (q);
-        float2 ep = e.xy / float2 (0.134, 0.068);
-        float2 lk = look * float2 (0.32, 0.25);
-        if (lp.x < 0.0)
-            lk.x = -lk.x;
-        float2 d2 = ep - lk;
-        float rr = length (d2 * float2 (1.0, 0.75));
-        float slitW = mix (0.32, 0.05, clamp (U[4] * 1.6 + beat * 0.5, 0.0, 1.0));
-        float pupil = (1.0 - smoothstep (slitW * 0.6, slitW, abs (d2.x))) * (1.0 - smoothstep (0.75, 0.95, abs (d2.y)));
-        float rays2 = 0.85 + 0.15 * sin (atan2 (d2.y, d2.x) * 26.0);
-        float3 iris = palette (C, U, 0.75 + rr * 0.06, pal, hue) * (1.1 - 0.75 * rr) * rays2;
-        iris += gold * exp (-sq ((rr - 0.95) / 0.12)) * 0.7;
-        c3 = iris * (0.7 + 0.6 * U[4] + 0.5 * beat) * (1.0 - pupil * 0.97) * (1.0 - 0.6 * smoothstep (0.7, 1.0, rr));
-        c3 += env * (0.1 + 0.9 * pow (1.0 - ndv, 2.0)) * 0.6;            // córnea molhada
-        if (abs (ep.y) > 1.0 - blink * 1.05)
-            c3 = palette (C, U, 0.25, pal, hue) * (0.1 + 0.6 * diff);
-    }
-
-    if (coreVisible)
-        c3 += coreC * coreGlow * (hh.mat == 3 ? 0.7 : 0.2);
-    float fade = smoothstep (-1.32, -0.95, lp.y);
-    col = mix (col, c3, float3 (fade));
-    return mix (col, fogC, float3 (fog * 0.6));
-}
-
 // ===========================================================================
-// 15 — Giroscópio: uma esfera armilar de ouro. Quatro anéis com marcas
+// 14 — Giroscópio: uma esfera armilar de ouro. Quatro anéis com marcas
 //      gravadas giram em eixos diferentes à volta de um núcleo de plasma que
 //      é a única luz da cena (as faces de dentro dos anéis acendem-se, com
 //      sombras suaves). Cada anel tem um fio de luz embutido que corre com o
@@ -1903,8 +1498,11 @@ float3 sceneGyro (float2 p, constant float* U, constant float* S, int pal, float
     {
         tt = max (0.0, -bb - sqrt (disc));
         float tEnd = -bb + sqrt (disc);
+        const int maxSteps = U[55] < 0.5 ? 48 : 80;   // modo Eco: menos passos
         for (int i = 0; i < 80; ++i)
         {
+            if (i >= maxSteps)
+                break;
             float3 pos = ro + rd * tt;
             hh = gyroMap (pos, t, spin, seed, coreR);
             glow += exp (-max (length (pos) - coreR, 0.0) * 7.0) * 0.022;
@@ -1996,204 +1594,6 @@ float3 sceneGyro (float2 p, constant float* U, constant float* S, int pal, float
     }
     return c3;
 }
-// ===========================================================================
-// 16 — Medusa: uma alforreca bioluminescente no fundo do mar. O sino é
-//      translúcido (brilha nas bordas, com nervuras e pontos de luz no rebordo
-//      ondulado) e deixa ver os quatro órgãos luminosos lá dentro. Cada beat é
-//      uma contração: o sino aperta-se, empurra-se para cima e os tentáculos
-//      ondulam atrás. Por baixo, braços orais em fita e tentáculos finíssimos
-//      que acendem com os agudos. À volta: raios de luz que descem da
-//      superfície, neve marinha a cair com profundidade e duas medusas ao longe.
-// ===========================================================================
-float jellyMap (float3 p, float pulse, float t)
-{
-    float r = length (p.xz);
-    float ang = atan2 (p.z, p.x);
-    float sq1 = 1.0 - 0.16 * pulse;
-    float3 rad = float3 (0.62 * sq1, 0.40 * (1.0 + 0.14 * pulse), 0.62 * sq1);
-    float outer = rpEllipsoid (p, rad);
-    float inner = rpEllipsoid (p - float3 (0.0, -0.10, 0.0), rad * float3 (0.90, 0.80, 0.90));
-    float d = max (outer, -inner);
-    // rebordo ondulado (franja)
-    float rimY = -0.05 + 0.035 * sin (ang * 8.0 + t * 1.5) * smoothstep (0.2, 0.6, r);
-    d = max (d, rimY - p.y);
-    // nervuras radiais
-    d -= 0.006 * cos (ang * 16.0) * smoothstep (-0.05, 0.25, p.y);
-    return d;
-}
-
-// Projeta um ponto 3D no ecrã (mesmo espaço que sp); w = profundidade
-float2 jellyProject (float3 P, float3 ro, float3 rt, float3 up, float3 fw, float focal, thread float& w)
-{
-    float3 d = P - ro;
-    w = dot (d, fw);
-    return float2 (dot (d, rt), dot (d, up)) * focal / max (w, 0.01);
-}
-
-// Uma medusa pequena, ao longe, desenhada só em 2D (glow)
-float3 jellyFar (float2 sp, float2 c, float s, float t, float ph, float3 tint)
-{
-    float2 q = (sp - c) / s;
-    float bell = exp (-sq ((length (q * float2 (1.0, 1.5) - float2 (0.0, 0.05)) - 0.5) / 0.08)) * smoothstep (-0.12, 0.0, q.y);
-    float body = exp (-dot (q, q) * 9.0) * 0.25 * smoothstep (-0.2, 0.0, q.y);
-    float tent = 0.0;
-    for (int i = 0; i < 5; ++i)
-    {
-        float fi = float (i);
-        float x0 = (fi - 2.0) * 0.18;
-        float y = -q.y;
-        float x = x0 + 0.08 * sin (y * 6.0 - t * 2.0 + fi + ph) * y;
-        tent += exp (-sq ((q.x - x) / 0.025)) * smoothstep (-0.02, 0.05, y) * (1.0 - smoothstep (0.0, 2.2, y));
-    }
-    return tint * (bell * 0.8 + body + tent * 0.35);
-}
-
-float3 sceneJelly (float2 p, constant float* U, constant float* S, int pal, float hue, constant float4* C)
-{
-    float t = U[0];
-    float beat = U[11] * U[20];
-    float bass = U[6];
-    float high = U[8];
-    float2 sp = float2 (p.x, -p.y);
-    // contração: o pulso do beat com uma "respiração" lenta por baixo
-    float pulse = clamp (beat * 1.2 + 0.25 * (0.5 + 0.5 * sin (t * 1.3)), 0.0, 1.0);
-    float rise = 0.10 * sin (t * 0.21) + 0.10 * beat + 0.05 * U[25] * 0.0;
-
-    // água: azul profundo que clareia para a superfície
-    float3 deep = palette (C, U, 0.02, pal, hue) * 0.06;
-    float3 shallow = palette (C, U, 0.30, pal, hue) * 0.16;
-    float3 col = mix (deep, shallow, float3 (smoothstep (-0.6, 0.9, sp.y)));
-    // raios de luz a descer da superfície
-    float rays = vnoise (float2 (sp.x * 4.0 + sp.y * 1.2, t * 0.15)) * vnoise (float2 (sp.x * 9.0 - sp.y * 0.8, t * 0.11 + 4.0));
-    col += shallow * rays * smoothstep (-0.5, 0.6, sp.y) * 1.6;
-    // cáusticas na superfície (em cima)
-    float caus = vnoise (sp * 14.0 + float2 (t * 0.4, t * 0.25)) * vnoise (sp * 11.0 - float2 (t * 0.3, 0.0));
-    col += shallow * caus * smoothstep (0.25, 0.55, sp.y) * 1.2;
-    // medusas ao longe
-    float3 tintFar = palette (C, U, 0.75, pal, hue) * 0.25;
-    col += jellyFar (sp, float2 (-0.36 + 0.03 * sin (t * 0.1), 0.18 + 0.05 * sin (t * 0.17)), 0.10, t, 1.0, tintFar);
-    col += jellyFar (sp, float2 (0.40, -0.05 + 0.04 * sin (t * 0.13 + 2.0)), 0.07, t, 3.0, tintFar * 0.8);
-    // neve marinha
-    col += kitDust (sp, t * 0.6, -t * 0.08, U, S, C, pal, hue) * 0.8;
-
-    // câmara
-    float camA = 0.25 * sin (t * 0.05) + U[17] * 1.0;
-    float camP = 0.30 + (U[48] - 0.25) * 0.8;
-    float dist = 4.6 - U[16] * 0.9;
-    float3 ro = float3 (sin (camA) * cos (camP), sin (camP), cos (camA) * cos (camP)) * dist;
-    float3 rt, up;
-    const float focal = 1.8;
-    float3 rd = kitRay (ro, float3 (0.0, -0.62, 0.0), sp, focal, rt, up);
-    float3 fw = normalize (float3 (0.0, -0.62, 0.0) - ro);
-    float3 jc = float3 (0.0, -0.02 + rise, 0.0);    // centro do sino
-    float3 glowC = palette (C, U, 0.75, pal, hue);
-    float3 bodyC = palette (C, U, 0.55, pal, hue);
-
-    // tentáculos e braços orais (2D, a partir de pontos 3D projetados)
-    float3 tentCol = float3 (0.0);
-    {
-        float w0;
-        float2 cTop = jellyProject (jc + float3 (0.0, -0.08, 0.0), ro, rt, up, fw, focal, w0);
-        float unit = focal / max (w0, 0.01);       // tamanho de 1 unidade no ecrã
-        // braços orais: 4 fitas largas e onduladas debaixo do centro
-        for (int i = 0; i < 4; ++i)
-        {
-            float fi = float (i);
-            float y = (cTop.y - sp.y) / unit;       // 0 = debaixo do sino, cresce para baixo
-            if (y < 0.0 || y > 1.4)
-                continue;
-            float x = (fi - 1.5) * 0.06 + 0.07 * sin (y * 5.0 - t * 1.6 + fi * 1.7) * (0.3 + y) + 0.05 * pulse * y;
-            float wdt = (0.045 + 0.03 * sin (y * 13.0 + fi + t)) * (1.0 - y / 1.6);
-            float dx = (sp.x - cTop.x) / unit - x;
-            float rib = exp (-sq (dx / max (wdt, 0.005)));
-            float frill = 0.6 + 0.4 * sin (y * 40.0 + dx * 60.0 + t * 3.0);
-            tentCol += bodyC * rib * frill * (1.0 - smoothstep (0.6, 1.4, y)) * 0.35;
-        }
-        // tentáculos: 14 fios finos a partir do rebordo
-        float sqz = 1.0 - 0.16 * pulse;
-        for (int i = 0; i < 14; ++i)
-        {
-            float fi = float (i);
-            float a = fi / 14.0 * 6.2831853 + t * 0.05;
-            float3 base = jc + float3 (cos (a) * 0.58 * sqz, -0.06, sin (a) * 0.58 * sqz);
-            float wb;
-            float2 b2 = jellyProject (base, ro, rt, up, fw, focal, wb);
-            float u2 = focal / max (wb, 0.01);
-            float y = (b2.y - sp.y) / u2;
-            if (y < 0.0 || y > 2.2)
-                continue;
-            float lag = y * 1.6;                     // a onda chega mais tarde às pontas
-            float x = 0.09 * sin (y * 3.5 - t * 1.8 + fi * 0.9) * y + 0.12 * pulse * sin (a) * y * (1.0 - 0.3 * lag);
-            float dx = (sp.x - b2.x) / u2 - x;
-            float e = specAt (S, fract (fi / 14.0 + 0.1));
-            float line = exp (-sq (dx / 0.008)) * (1.0 - smoothstep (0.8, 2.2, y));
-            float beads = 0.6 + 0.4 * sin (y * 50.0 - t * 4.0 + fi);
-            // os de trás ficam mais escuros
-            float back = (sin (a) * sin (camA) + cos (a) * cos (camA)) < 0.0 ? 0.5 : 1.0;
-            tentCol += glowC * line * beads * (0.25 + 1.4 * e * high + 0.4 * beat) * back;
-        }
-    }
-    col += tentCol;
-
-    // sino (raymarching)
-    float3 oc = ro - jc;
-    float bb = dot (oc, rd);
-    float disc = bb * bb - (dot (oc, oc) - 0.8 * 0.8);
-    if (disc <= 0.0)
-        return col;
-    float tt = max (0.0, -bb - sqrt (disc));
-    float tEnd = -bb + sqrt (disc);
-    bool hit = false;
-    for (int i = 0; i < 64; ++i)
-    {
-        float d = jellyMap (ro + rd * tt - jc, pulse, t);
-        if (d < 0.0006 * (1.0 + tt))
-        {
-            hit = true;
-            break;
-        }
-        tt += d * 0.8;
-        if (tt > tEnd)
-            break;
-    }
-    // órgãos: quatro lóbulos luminosos dentro do sino (vistos através dele)
-    float organs = 0.0;
-    for (int j = 0; j < 4; ++j)
-    {
-        float a = float (j) * 1.5707963 + 0.4 + t * 0.05;
-        float3 oc2 = jc + float3 (cos (a) * 0.20, 0.10, sin (a) * 0.20) - ro;
-        float along = dot (oc2, rd);
-        float dl = length (oc2 - rd * along);
-        organs += exp (-sq (dl / 0.045)) * step (0.0, along);
-    }
-    float3 organC = palette (C, U, 0.85, pal, hue) * organs * (0.18 + 0.5 * beat + 0.4 * bass);
-
-    if (!hit)
-        return col + organC * 0.35;
-
-    float3 pos = ro + rd * tt - jc;
-    const float2 k2 = float2 (1.0, -1.0);
-    const float ne = 0.0015;
-    float3 n = normalize (k2.xyy * jellyMap (pos + k2.xyy * ne, pulse, t) +
-                          k2.yyx * jellyMap (pos + k2.yyx * ne, pulse, t) +
-                          k2.yxy * jellyMap (pos + k2.yxy * ne, pulse, t) +
-                          k2.xxx * jellyMap (pos + k2.xxx * ne, pulse, t));
-    float3 v = -rd;
-    float ndv = abs (dot (n, v));
-    float fres = pow (1.0 - ndv, 2.5);
-    float ang = atan2 (pos.z, pos.x);
-    float r = length (pos.xz);
-    float ribs = 0.5 + 0.5 * cos (ang * 16.0);
-    // pontos de luz no rebordo, a correr à volta com os agudos
-    float spots = exp (-sq ((pos.y - (-0.03)) / 0.03)) * smoothstep (0.85, 1.0, 0.5 + 0.5 * cos (ang * 24.0 - t * 2.0)) * (0.5 + 2.0 * high);
-    float3 c3 = glowC * fres * (1.0 + 0.8 * beat);                              // bordas a brilhar
-    c3 += bodyC * (0.08 + 0.10 * ribs * smoothstep (0.0, 0.3, pos.y));          // corpo translúcido
-    c3 += glowC * ribs * exp (-sq ((r - 0.5) / 0.12)) * 0.12;
-    c3 += float3 (1.0) * spots;
-    c3 += kitEnv (reflect (rd, n), U, C, pal, hue) * 0.12 * fres;              // reflexo molhado
-    // translúcido: o que está atrás (tentáculos, água, órgãos) vê-se através
-    return mix (col, c3, float3 (0.55 + 0.35 * fres)) + organC;
-}
 // Escolhe a cena pelo número
 float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
                    constant float* U, constant float* S, constant float* W, constant float* P,
@@ -2209,10 +1609,8 @@ float3 sceneColor (int scene, float2 uv, float2 p, float aspect,
     if (scene == 5) return scenePollen (p, U, S, pal, hue, C);
     if (scene == 9) return sceneImage (uv, p, aspect, U, S, img, smp, pal, hue, C);
     if (scene == 12) return sceneTemple (p, U, S, pal, hue, C);
-    if (scene == 13) return sceneReptile (p, U, S, pal, hue, C);
-    if (scene == 14) return sceneMercury (p, U, S, pal, hue, C);
-    if (scene == 15) return sceneGyro (p, U, S, pal, hue, C);
-    if (scene >= 16) return sceneJelly (p, U, S, pal, hue, C);
+    if (scene == 13) return sceneMercury (p, U, S, pal, hue, C);
+    if (scene >= 14) return sceneGyro (p, U, S, pal, hue, C);
 
     // geometria sagrada: inclinação 3D (U[48]) e estilo do traço (U[47])
     float2 tp = tiltPlane (p, U[48]);
@@ -2479,10 +1877,13 @@ fragment float4 mv_post (VSOut in [[stage_in]],
     {
         float3 bl = float3 (0.0);
         float wsum = 0.0;
+        const int taps = U[55] < 0.5 ? 8 : 20;   // modo Eco: bloom mais leve
         for (int i = 0; i < 20; ++i)
         {
+            if (i >= taps)
+                break;
             float fi = float (i);
-            float rr = sqrt ((fi + 0.5) / 20.0);
+            float rr = sqrt ((fi + 0.5) / float (taps));
             float a = fi * 2.39996323;
             float2 o = float2 (cos (a), sin (a)) * rr;
             float3 s1 = src.sample (smp, uv + o * float2 (0.022 / aspect, 0.022)).rgb;

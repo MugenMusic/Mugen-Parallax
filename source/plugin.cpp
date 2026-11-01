@@ -35,8 +35,9 @@ constexpr int32 kStateMagic = 0x4D475631; // 'MGV1'
 //   9 = 0.0.9 (13 cenas: saíram Grelha, Onda, Raiz, Tinta, Flor da Vida)
 //  10 = 0.0.10 (14 cenas: entrou a Réptil; parâmetro Abertura)
 //  11 = 0.0.11 (17 cenas: Mercúrio, Giroscópio, Medusa; parâmetro Bloom)
+//  12 = 0.0.12 (15 cenas: saíram Réptil e Medusa; Abertura → Desempenho)
 // Projetos antigos são convertidos ao abrir.
-constexpr int32 kStateVersion = 11;
+constexpr int32 kStateVersion = 12;
 constexpr int32 kImageMagic = 0x4D474931; // 'MGI1'
 constexpr int32 kColorsMagic = 0x4D474331;   // 'MGC1'
 constexpr int32 kMemoriesMagic = 0x4D474D31; // 'MGM1'
@@ -152,20 +153,16 @@ tresult PLUGIN_API MugenVisualizer::terminate ()
 tresult PLUGIN_API MugenVisualizer::setupProcessing (ProcessSetup& setup)
 {
 	// Chamado com o plugin inativo: pode alocar/calcular à vontade.
-	analyzer.prepare (setup.sampleRate);
-	appliedSensitivity = -1.0;
-	appliedSmoothing = -1.0;
+	// a análise vive do lado da interface: só avisamos a frequência nova
+	tapSampleRate.store (setup.sampleRate > 1000.0 ? setup.sampleRate : 44100.0, std::memory_order_relaxed);
+	tapResetSeq.fetch_add (1, std::memory_order_release);
 	return SingleComponentEffect::setupProcessing (setup);
 }
 
 tresult PLUGIN_API MugenVisualizer::setActive (TBool state)
 {
 	if (state)
-	{
-		analyzer.reset ();
-		appliedSensitivity = -1.0;
-		appliedSmoothing = -1.0;
-	}
+		tapResetSeq.fetch_add (1, std::memory_order_release);   // a interface recomeça a análise
 	return SingleComponentEffect::setActive (state);
 }
 
@@ -200,8 +197,9 @@ tresult PLUGIN_API MugenVisualizer::setBusArrangements (SpeakerArrangement* inpu
 }
 
 //------------------------------------------------------------------------------
-void MugenVisualizer::applyAudioParams ()
+void MugenVisualizer::applyAnalyzerParams ()
 {
+	// (thread da interface, sob uiFetchMutex)
 	const double sens = audioParams[kParamSensitivity].load (std::memory_order_relaxed);
 	if (sens != appliedSensitivity)
 	{
@@ -214,6 +212,21 @@ void MugenVisualizer::applyAudioParams ()
 		appliedSmoothing = smooth;
 		analyzer.setSmoothing (static_cast<float> (smooth));
 	}
+}
+
+//------------------------------------------------------------------------------
+// Thread de áudio: copia as amostras para o anel (só chamado com visuais abertos)
+void MugenVisualizer::tapWrite (const float* left, const float* right, int numSamples) noexcept
+{
+	uint32_t w = tapWritePos.load (std::memory_order_relaxed);
+	for (int i = 0; i < numSamples; ++i)
+	{
+		const uint32_t k = (w + static_cast<uint32_t> (i)) & (kTapSize - 1);
+		const float l = left ? left[i] : 0.f;
+		tapL[k] = l;
+		tapR[k] = left ? (right ? right[i] : l) : 0.f;
+	}
+	tapWritePos.store (w + static_cast<uint32_t> (numSamples), std::memory_order_release);
 }
 
 //------------------------------------------------------------------------------
@@ -257,8 +270,6 @@ tresult PLUGIN_API MugenVisualizer::process (ProcessData& data)
 			}
 		}
 	}
-	applyAudioParams ();
-
 	// 1b) notas MIDI
 	handleMidiEvents (data.inputEvents);
 
@@ -275,13 +286,15 @@ tresult PLUGIN_API MugenVisualizer::process (ProcessData& data)
 	const int32 inCh = inBus.numChannels;
 	const int32 outCh = outBus.numChannels;
 	const bool bypass = audioParams[kParamBypass].load (std::memory_order_relaxed) >= 0.5;
+	// só alimentar os visuais se algum estiver aberto (pediu dados há menos de 1 s)
+	const bool visualsOpen = (blockTime - uiLastFetch.load (std::memory_order_relaxed)) < 1.0;
 
 	if (data.symbolicSampleSize == kSample32)
 		processAudio<Sample32> (inBus.channelBuffers32, outBus.channelBuffers32, inCh, outCh,
-		                        data.numSamples, !bypass);
+		                        data.numSamples, visualsOpen, bypass);
 	else
 		processAudio<Sample64> (inBus.channelBuffers64, outBus.channelBuffers64, inCh, outCh,
-		                        data.numSamples, !bypass);
+		                        data.numSamples, visualsOpen, bypass);
 
 	// O som não é alterado: as flags de silêncio passam iguais
 	outBus.silenceFlags = inBus.silenceFlags;
@@ -291,7 +304,7 @@ tresult PLUGIN_API MugenVisualizer::process (ProcessData& data)
 //------------------------------------------------------------------------------
 template <typename SampleType>
 void MugenVisualizer::processAudio (SampleType** in, SampleType** out, int32 numInChannels,
-                                    int32 numOutChannels, int32 numSamples, bool analyzeIt)
+                                    int32 numOutChannels, int32 numSamples, bool feedVisuals, bool bypass)
 {
 	// a) passar o som de entrada para a saída, sem mexer
 	for (int32 c = 0; c < numOutChannels; ++c)
@@ -309,11 +322,15 @@ void MugenVisualizer::processAudio (SampleType** in, SampleType** out, int32 num
 		}
 	}
 
-	// b) analisar (em bypass, a análise recebe silêncio e os visuais apagam-se devagar)
-	const bool haveInput = analyzeIt && in && numInChannels > 0 && in[0];
+	// b) visuais fechados: acabou-se o trabalho (custo ~zero para o Ableton)
+	if (!feedVisuals)
+		return;
+
+	// c) copiar para o anel dos visuais (em bypass vai silêncio: os visuais apagam-se devagar)
+	const bool haveInput = !bypass && in && numInChannels > 0 && in[0];
 	if (!haveInput)
 	{
-		analyzer.pushAudio (nullptr, nullptr, numSamples);
+		tapWrite (nullptr, nullptr, numSamples);
 		return;
 	}
 
@@ -322,8 +339,7 @@ void MugenVisualizer::processAudio (SampleType** in, SampleType** out, int32 num
 
 	if constexpr (sizeof (SampleType) == sizeof (float))
 	{
-		analyzer.pushAudio (reinterpret_cast<const float*> (left),
-		                    reinterpret_cast<const float*> (right), numSamples);
+		tapWrite (reinterpret_cast<const float*> (left), reinterpret_cast<const float*> (right), numSamples);
 	}
 	else
 	{
@@ -339,7 +355,7 @@ void MugenVisualizer::processAudio (SampleType** in, SampleType** out, int32 num
 				l32[i] = static_cast<float> (left[pos + i]);
 				r32[i] = right ? static_cast<float> (right[pos + i]) : l32[i];
 			}
-			analyzer.pushAudio (l32, r32, n);
+			tapWrite (l32, r32, n);
 		}
 	}
 }
@@ -391,14 +407,15 @@ tresult PLUGIN_API MugenVisualizer::setState (IBStream* state)
 			// cenas: projetos até à 0.0.8 usavam a lista antiga (que só crescia);
 			// passar para a lista atual de 13 (as cenas que saíram vão para a
 			// mais parecida)
-			// e a 0.0.9 tinha 13 cenas (a Réptil entrou no fim na 0.0.10)
-			if (version < 11 && id == kParamScene)
+			// (cada versão tinha a sua lista; as cenas que saíram passam para a mais parecida)
+			if (version < 12 && id == kParamScene)
 			{
-				int idx = normToIndex (value, legacySceneCount (version));
-				if (version < 9)
-					idx = legacySceneToCurrent (idx);
-				value = indexToNorm (idx, kNumScenes);
+				const SceneList list = sceneListForState (version);
+				value = indexToNorm (convertScene (normToIndex (value, legacySceneCount (version)), list), kNumScenes);
 			}
+			// o parâmetro deste lugar era a "Abertura" do Réptil: passa ao valor por defeito
+			if (version < 12 && id == kParamPerformance)
+				value = paramSpec (kParamPerformance).defaultNorm;
 			if (version < 8 && id == kParamImageMode)
 				value = indexToNorm (normToIndex (value, kNumImageModesV007), kNumImageModes);
 			// até à 0.0.2 havia 4 paletas: manter a mesma com a lista nova de 5
@@ -907,8 +924,8 @@ void MugenVisualizer::uiPollAutomation ()
 //    Cenas:     Dó=Túnel  Dó#=Nébula  Ré=Órbita  Ré#=Maré  Mi=Vitral  Fá=Pólen
 //               Fá#=Sólidos  Sol=Yantra  Sol#=Áurea  Lá=Imagem
 //               Lá#=cena anterior  Si=cena seguinte   (em qualquer oitava)
-//               Oitava alta (MIDI 84+): Dó=Metatron Dó#=Toro Ré=Templo Ré#=Réptil
-//               Mi=Mercúrio Fá=Giroscópio Fá#=Medusa
+//               Oitava alta (MIDI 84+): Dó=Metatron Dó#=Toro Ré=Templo
+//               Ré#=Mercúrio Mi=Giroscópio
 //    Memórias:  Dó..Sol (8 notas: Dó Dó# Ré Ré# Mi Fá Fá# Sol) = A..H
 //    Em todos os modos (menos Off) cada nota dá um pulso com a sua velocity.
 //==============================================================================
@@ -936,8 +953,8 @@ void MugenVisualizer::handleMidiEvents (IEventList* events)
 		if (mode == kMidiScenes)
 		{
 			int cmd = -1;
-			// oitava alta (MIDI 84+, "Dó5" no Ableton): Dó..Fá# = cenas 10..16
-			// (Metatron, Toro, Templo, Réptil, Mercúrio, Giroscópio, Medusa)
+			// oitava alta (MIDI 84+, "Dó5" no Ableton): Dó..Mi = cenas 10..14
+			// (Metatron, Toro, Templo, Mercúrio, Giroscópio)
 			if (e.noteOn.pitch >= 84 && pc < kNumScenes - 10)
 				cmd = 10 + pc;
 			else if (pc < 10)
@@ -1072,6 +1089,42 @@ bool MugenVisualizer::fetchVisualFrame (VisualFrame& out)
 	// Várias vistas (editor + Palco) podem pedir dados: a mais recente fica
 	// guardada aqui e todas recebem a mesma cópia.
 	std::lock_guard<std::mutex> lock (uiFetchMutex);
+	uiLastFetch.store (nowSeconds (), std::memory_order_relaxed);   // "há visuais abertos"
+
+	// frequência nova / plugin reativado → recomeçar a análise
+	const double sr = tapSampleRate.load (std::memory_order_relaxed);
+	const uint32_t resetSeq = tapResetSeq.load (std::memory_order_acquire);
+	if (sr != analyzerRate || resetSeq != tapResetSeen)
+	{
+		if (sr != analyzerRate)
+			analyzer.prepare (sr);
+		analyzer.reset ();
+		analyzerRate = sr;
+		tapResetSeen = resetSeq;
+		appliedSensitivity = -1.0;
+		appliedSmoothing = -1.0;
+		tapReadPos = tapWritePos.load (std::memory_order_acquire);
+	}
+	applyAnalyzerParams ();
+	if (transportBuffer.fetch ())
+		analyzer.setTransport (transportBuffer.readBuffer ());
+
+	// analisar o som que chegou desde a última imagem (em pedaços contíguos)
+	const uint32_t w = tapWritePos.load (std::memory_order_acquire);
+	uint32_t avail = w - tapReadPos;
+	if (avail > kTapMaxBacklog)
+	{
+		tapReadPos = w - kTapMaxBacklog;   // esteve parado: só interessa o fim
+		avail = kTapMaxBacklog;
+	}
+	while (avail > 0)
+	{
+		const uint32_t k = tapReadPos & (kTapSize - 1);
+		const uint32_t n = std::min (avail, kTapSize - k);
+		analyzer.pushAudio (tapL + k, tapR + k, static_cast<int> (n));
+		tapReadPos += n;
+		avail -= n;
+	}
 	const bool fresh = analyzer.fetchLatest (uiFrameCache);
 	out = uiFrameCache;
 	return fresh;
@@ -1113,7 +1166,9 @@ void MugenVisualizer::readTransport (const ProcessContext* ctx, double blockTime
 				t.barStart = std::floor (t.quarters / barLen) * barLen;
 		}
 	}
-	analyzer.setTransport (t);
+	// para a interface (sem bloqueios)
+	transportBuffer.writeBuffer () = t;
+	transportBuffer.publish ();
 }
 
 double MugenVisualizer::uiParam (ParamId id) const

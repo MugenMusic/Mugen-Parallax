@@ -13,6 +13,7 @@
 #include "presets.h"
 #include "randomizer.h"
 #include "dsp/audioanalyzer.h"
+#include "shared/triplebuffer.h"
 #include "shared/visualframe.h"
 
 #include "public.sdk/source/vst/vstsinglecomponenteffect.h"
@@ -148,12 +149,31 @@ public:
 private:
 	template <typename SampleType>
 	void processAudio (SampleType** in, SampleType** out, Steinberg::int32 numInChannels,
-	                   Steinberg::int32 numOutChannels, Steinberg::int32 numSamples, bool analyzeIt);
+	                   Steinberg::int32 numOutChannels, Steinberg::int32 numSamples, bool feedVisuals, bool bypass);
 
-	void applyAudioParams ();
+	void applyAnalyzerParams ();   // (thread da interface)
 	void readTransport (const Steinberg::Vst::ProcessContext* ctx, double blockTime);
+	void tapWrite (const float* left, const float* right, int numSamples) noexcept;
 
-	AudioAnalyzer analyzer;
+	// ---- Ponte áudio → visuais (0.0.12) ---------------------------------------
+	// A thread de áudio do host só passa o som e, ENQUANTO houver visuais abertos,
+	// copia as amostras para este anel (sem bloqueios, sem alocar). Toda a análise
+	// (FFT, bandas, beats, BPM) corre do lado da interface, uma vez por imagem.
+	// Com o editor fechado o custo no áudio é praticamente zero.
+	static constexpr uint32_t kTapSize = 32768;      // potência de 2 (~0,7 s a 48 kHz)
+	static constexpr uint32_t kTapMaxBacklog = 8192;  // a interface nunca analisa mais do que isto de uma vez
+	float tapL[kTapSize] {};
+	float tapR[kTapSize] {};
+	std::atomic<uint32_t> tapWritePos {0};
+	uint32_t tapReadPos = 0;                         // só a interface
+	std::atomic<double> uiLastFetch {-1.0e9};        // última vez que um visual pediu dados
+	std::atomic<double> tapSampleRate {44100.0};
+	std::atomic<uint32_t> tapResetSeq {0};
+	uint32_t tapResetSeen = 0;                       // só a interface
+	double analyzerRate = 0.0;                       // só a interface
+	TripleBuffer<AudioAnalyzer::Transport> transportBuffer;
+
+	AudioAnalyzer analyzer;                          // só a interface (sob uiFetchMutex)
 
 	// Valores dos parâmetros para a thread de áudio (escritos por process()
 	// e por setState(); lidos por process()).

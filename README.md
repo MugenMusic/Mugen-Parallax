@@ -2,7 +2,7 @@
 
 **Plugin VST3 de visuais audio-reativos — Made by Mugen**
 
-Versão atual: **0.0.11** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
+Versão atual: **0.0.12** · esquema de versões: 0.0.2 → 0.0.3 → 0.0.4 …
 
 Coloca-se em qualquer pista (Ableton, Bitwig…) e transforma todo o som que passa por ele em visuais em tempo real, desenhados pela GPU (Metal). O som **não é alterado**: o plugin só o "ouve".
 
@@ -26,7 +26,7 @@ Inspirado no fluxo de nós com feedback do TouchDesigner e na ideia de visuais d
 
 ## Cenas
 
-São **17**. Carrega em **Tab** (ou clica no nome da cena, no canto inferior esquerdo dos visuais) para abrir a **galeria de cenas**.
+São **15**. Carrega em **Tab** (ou clica no nome da cena, no canto inferior esquerdo dos visuais) para abrir a **galeria de cenas**.
 
 - **1 · Túnel** — contorno espetral circular que o feedback transforma em túnel infinito
 - **2 · Nébula** — nuvens de ruído fractal que respiram com o volume
@@ -46,13 +46,12 @@ São **17**. Carrega em **Tab** (ou clica no nome da cena, no canto inferior esq
 
 **3D (estúdio)** — cenas com objetos 3D a sério: luz de estúdio, reflexos, sombras suaves, oclusão, profundidade de campo. **Rotação** gira a câmara à volta do objeto, **Inclinação** sobe/desce a câmara, **Zoom** aproxima. Nestas cenas o feedback fica curto para o objeto ficar nítido.
 
-- **14 · Réptil** — retrato de um ser reptiliano: focinho de lagarto, arcadas pesadas, **coroa de chifres de marfim** com pontas de ouro, pescoço com placas de armadura e ombros. Pele de **escamas iridescentes** (mudam de cor com o ângulo), molhada, com luz a atravessar as bordas; as juntas acendem com o espetro. **Olhos de fenda que seguem o rato** (sem rato passeiam e piscam nos beats); a pupila fecha quando o som fica forte. A cabeça **abre-se em 4 pétalas** — por dentro obsidiana com veias de luz — e revela um **ser de vidro** com um núcleo de energia a pulsar. Atrás: halo dourado com runas que roda, raios de luz, aura, esporos a flutuar e nevoeiro.
-  - **Abertura**: 0% = fechada · **50% = abre sozinha com a música** (cada "drop" abre-a e ela volta a fechar devagar; graves fortes entreabrem-na) · 100% = aberta. Podes automatizá-la na DAW.
-- **15 · Mercúrio** — metal líquido: sete gotas de mercúrio cromado que orbitam e se fundem; os graves colam-nas, cada banda incha uma gota, os médios ondulam a superfície, os acentos afastam-nas. Reflexos de estúdio, película iridescente, chão escuro e brilhante com sombras suaves.
-- **16 · Giroscópio** — esfera armilar de ouro: quatro anéis gravados a girar em eixos diferentes à volta de um núcleo de plasma que é a única luz (sombras suaves dos anéis uns nos outros). Fios de luz embutidos nos anéis correm com o espetro; três planetas viajam nos anéis. Os graves aceleram o giro e incham o núcleo.
-- **17 · Medusa** — uma alforreca bioluminescente no fundo do mar: sino translúcido com nervuras e pontos de luz no rebordo, quatro órgãos luminosos lá dentro. Cada beat é uma contração; braços orais em fita e tentáculos finíssimos que acendem com os agudos. Raios de luz da superfície, cáusticas, neve marinha com profundidade e duas medusas ao longe.
+- **14 · Mercúrio** — metal líquido: sete gotas de mercúrio cromado que orbitam e se fundem; os graves colam-nas, cada banda incha uma gota, os médios ondulam a superfície, os acentos afastam-nas. Reflexos de estúdio, película iridescente, chão escuro e brilhante com sombras suaves.
+- **15 · Giroscópio** — esfera armilar de ouro: quatro anéis gravados a girar em eixos diferentes à volta de um núcleo de plasma que é a única luz (sombras suaves dos anéis uns nos outros). Fios de luz embutidos nos anéis correm com o espetro; três planetas viajam nos anéis. Os graves aceleram o giro e incham o núcleo.
 
 **Bloom** (controlo novo, todas as cenas): as luzes fortes espalham um brilho suave à volta, como numa câmara de cinema. 0% = desligado.
+
+**Desempenho** (controlo novo, fica no projeto mas não nos looks): **Eco** (30 imagens/s, resolução interna até 0,7 MP, menos passos nas cenas 3D, bloom leve) · **Equilibrado** (por defeito: 60 imagens/s, até 1,6 MP) · **Máximo** (60 imagens/s, resolução do ecrã inteiro sempre que a GPU aguenta).
 
 **Motor de imagem (0.0.11)**: tonemap de cinema (ACES), bloom, pontilhado anti-"degraus" e **resolução dinâmica** — o plugin mede quanto tempo a GPU demora em cada imagem e baixa/sobe a resolução interna sozinho (entre 50% e 100%, no máximo ~1,6 megapíxeis) para manter a fluidez. As pré-visualizações da galeria fazem o mesmo.
 
@@ -123,7 +122,7 @@ O plugin tem uma entrada MIDI. O controlo **Notas MIDI** escolhe o que as notas 
 | Modo | O que fazem as notas (em qualquer oitava) |
 |---|---|
 | Off | nada |
-| Cenas | Dó=Túnel · Dó#=Nébula · Ré=Órbita · Ré#=Maré · Mi=Vitral · Fá=Pólen · Fá#=Sólidos · Sol=Yantra · Sol#=Áurea · Lá=Imagem · **Lá#=cena anterior** · **Si=cena seguinte**. Na oitava alta (MIDI 84 e acima = **Dó5** no Ableton): Dó=Metatron · Dó#=Toro · Ré=Templo · Ré#=Réptil · Mi=Mercúrio · Fá=Giroscópio · Fá#=Medusa (as outras notas dessa oitava funcionam como nas outras oitavas) |
+| Cenas | Dó=Túnel · Dó#=Nébula · Ré=Órbita · Ré#=Maré · Mi=Vitral · Fá=Pólen · Fá#=Sólidos · Sol=Yantra · Sol#=Áurea · Lá=Imagem · **Lá#=cena anterior** · **Si=cena seguinte**. Na oitava alta (MIDI 84 e acima = **Dó5** no Ableton): Dó=Metatron · Dó#=Toro · Ré=Templo · Ré#=Mercúrio · Mi=Giroscópio (as outras notas dessa oitava funcionam como nas outras oitavas) |
 | Memórias | Dó, Dó#, Ré, Ré#, Mi, Fá, Fá#, Sol = memórias A…H (memórias vazias são ignoradas) |
 | Só pulsos | as notas só dão pulsos |
 
@@ -183,9 +182,9 @@ Todos os controlos são automatizáveis na DAW. **Duplo-clique** ou **Alt + cliq
   - Letras brancas = memória com look; cinzentas = vazia; botão aceso = memória atual.
 - **Transição** (controlo no painel): Corte, 1 tempo, 2 tempos, 1, 2, 4 ou 8 compassos. Segue o tempo da DAW (ou o BPM estimado, ou 120). Durante a transição as **cenas e paletas fundem-se** e as lentes trocam suavemente; o canto mostra "Transição → …  %".
 - **Automação**: na DAW aparece o parâmetro **Memória** (Manual, A…H). Desenha-o no arranjo para mudar de look nas secções da música. "Manual" não muda nada.
-- **Biblioteca** (menu): 20 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
+- **Biblioteca** (menu): 17 presets **Mugen** de fábrica + **os teus presets**, partilhados por todos os projetos. "Guardar look atual como preset…" pede um nome. Os ficheiros ficam em
   `~/Library/Application Support/Mugen/Mugen Visualizer/Presets/` (formato `.mvpreset`, texto simples — podes copiá-los para outro Mac). "Abrir pasta dos presets" abre-a no Finder.
-- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Jardim Mugen, Pólen Dourado, Sólidos em Órbita, Yantra Dourado, Girassol Áureo, Metatron Vivo, Toro de Luz, Templo Infinito, Medalha de Ouro, Quadro de Giz, **Réptil Ancestral**, **Xeno Néon**, **Mercúrio Líquido**, **Giroscópio de Ouro**, **Medusa Abissal**.
+- Presets Mugen: Túnel Âmbar, Nébula Lenta, Vitral Sagrado, Maré de Néon, Órbita Glitch, Jardim Mugen, Pólen Dourado, Sólidos em Órbita, Yantra Dourado, Girassol Áureo, Metatron Vivo, Toro de Luz, Templo Infinito, Medalha de Ouro, Quadro de Giz, **Mercúrio Líquido**, **Giroscópio de Ouro**.
 - Presets e memórias guardados com versões antigas continuam a abrir; se usavam uma cena que saiu, passam para a mais parecida (ver Histórico).
 
 > Ficam fora dos looks (são definições, não aparência): Bypass, Sensibilidade, Sinc. DAW, Auto cena, Modo seguro, Notas MIDI e Aleatório (gatilho).
@@ -197,6 +196,17 @@ O botão **Abrir Palco** (no painel de controlos — carrega em **C** para o ver
 > O Modo seguro reduz flashes mas não é uma garantia médica. Em público, avisa que há luzes intermitentes.
 
 ---
+
+## Desempenho: o Ableton trata do som, o plugin trata da imagem
+
+Desde a 0.0.12 o trabalho está separado:
+
+- **Thread de áudio do Ableton** (a que não pode falhar): o plugin só passa o som tal e qual e, **apenas enquanto há visuais abertos**, copia as amostras para uma memória partilhada sem bloqueios. Nada de FFT, nada de cálculos. Com o editor fechado o custo é praticamente zero.
+- **Thread da interface**: quando uma imagem vai ser desenhada, o plugin analisa o som que chegou desde a imagem anterior (FFT, 64 bandas, beats, BPM) — uma vez, partilhado pelo editor, Palco e galeria.
+- **GPU**: desenha tudo. Resolução interna dinâmica, menos imagens por segundo quando não há som há 4 s (modo repouso: 20/s), quando o Palco ou a galeria estão abertos (a vista do plugin passa para metade) e **pára completamente** quando a janela não se vê (minimizada, tapada, noutro ecrã/Space). As pré-visualizações da galeria correm a 12/s e só as que estão à vista.
+- Com o painel escondido, o plugin deixa de atualizar os controlos.
+
+Medido num teste (60 s de áudio estéreo a 48 kHz): na 0.0.11 a thread de áudio gastava ~0,49 % de um núcleo; na 0.0.12 gasta **0,001 %** com os visuais fechados e **0,06 %** com eles abertos.
 
 ## Compilar (no GitHub, sem Xcode no teu Mac)
 
@@ -244,6 +254,7 @@ source/ui/visualview_mac.mm     interface macOS (Cocoa + Metal)
 
 ## Histórico
 
+- **0.0.12** — **otimização**: a análise do som saiu da thread de áudio (o Ableton só passa o som; o plugin analisa do lado gráfico e só quando há visuais abertos), pausa quando a janela não se vê, modo repouso sem som, galeria só anima o que está à vista, painel escondido não gasta nada; controlo **Desempenho** (Eco · Equilibrado · Máximo). Saíram as cenas **Réptil** e **Medusa** (ficam 15; projetos e presets antigos abrem na Templo e na Nébula).
 - **0.0.11** — visual "premium": motor com bloom, tonemap de cinema e resolução dinâmica; kit 3D partilhado (luz de estúdio, reflexos, sombras suaves, oclusão, pó com profundidade); cenas 3D novas **Mercúrio**, **Giroscópio** e **Medusa**; **Réptil refeito de raiz** (coroa de chifres, escamas iridescentes, abertura em 4 pétalas, ser de vidro com núcleo, halo e raios); controlo **Bloom**; 3 presets Mugen novos. Projetos da 0.0.10 abrem com a mesma cena.
 - **0.0.10** — cena **Réptil**: cabeça de alienígena reptiliano em 3D que se abre ao meio e revela outra cabeça lá dentro, olhos que seguem o rato, colar de espinhos e anéis em órbita; controlo **Abertura**; 2 presets Mugen novos; o plugin abre numa **janela quadrada só com visuais** e o painel aparece/esconde com **C** ou com o botão ⚙ Controlos. Projetos da 0.0.9 abrem com a mesma cena.
 - **0.0.9** — **galeria de cenas** (Tab) com pré-visualizações ao vivo de todas as cenas, faixa "‹ cena ›" por cima dos visuais e teclas (← → D ⇧D Tab Esc), também no Palco; saíram as cenas **Grelha, Onda, Raiz, Tinta e Flor da Vida** (ficam 13); os shaders passam a ser compilados uma só vez e partilhados por todas as vistas. **O pincel continua**: desenhar com o rato/caneta funciona em todas as cenas. Projetos, memórias e presets antigos abrem na mesma: Grelha → Vitral, Onda → Maré, Raiz → Pólen, Tinta → Nébula, Flor da Vida → Metatron. Presets Mugen dessas cenas saíram (ficam 15); Quadro de Giz passou para a Áurea.

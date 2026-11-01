@@ -60,7 +60,7 @@ enum ParamId : Steinberg::uint32
 	kParamTilt,        // inclinação 3D da geometria sagrada
 
 	// --- novos na 0.0.10 ---
-	kParamOpen,        // Abertura da cabeça na cena Réptil (0 fechada · 50% com a música · 100% aberta)
+	kParamPerformance, // Desempenho: Eco · Equilibrado · Máximo (era "Abertura" na 0.0.10–0.0.11)
 
 	// --- novos na 0.0.11 ---
 	kParamBloom,       // brilho difuso à volta das luzes fortes (todas as cenas)
@@ -96,24 +96,35 @@ struct ParamSpec
 // 0.0.9: saíram Grelha, Onda, Raiz, Tinta e Flor da Vida → 13 cenas
 // 0.0.10: nova cena Réptil no fim → 14 cenas
 // 0.0.11: Mercúrio, Giroscópio e Medusa no fim → 17 cenas
-constexpr int kNumScenes = 17;
+// 0.0.12: saíram a Réptil e a Medusa → 15 cenas
+constexpr int kNumScenes = 15;
 constexpr int kSceneImage = 9;     // índice da cena "Imagem"
-constexpr int kSceneReptile = 13;  // índice da cena "Réptil"
-constexpr int kSceneMercury = 14;
-constexpr int kSceneGyro = 15;
-constexpr int kSceneJelly = 16;
+constexpr int kSceneMercury = 13;
+constexpr int kSceneGyro = 14;
+constexpr int kFirst3DScene = 13;  // a partir daqui: cenas 3D de estúdio
 // Cenas com um "objeto" 3D (ou a Imagem): o feedback fica curto para não escorrer
 inline bool sceneIsObject (int s)
 {
-	return s == kSceneImage || s >= kSceneReptile;
+	return s == kSceneImage || s >= kFirst3DScene;
 }
 
-// Até à 0.0.8 a lista de cenas foi sempre crescendo no fim (até 18 cenas);
-// a 0.0.9 tinha 13 e a 0.0.10 junta a Réptil no fim.
-// Número de cenas guardadas por cada versão do estado do projeto:
+// Listas de cenas antigas, para converter projetos e presets
+enum class SceneList
+{
+	V008,   // até à 0.0.8 (18 cenas)
+	V009,   // 0.0.9 (13)
+	V010,   // 0.0.10 (14: + Réptil)
+	V011    // 0.0.11 (17: + Mercúrio, Giroscópio, Medusa)
+};
+int sceneListCount (SceneList list);
+// Número de uma cena numa lista antiga → número na lista atual
+int convertScene (int oldIndex, SceneList list);
+// Que lista usava cada versão do estado do projeto
+SceneList sceneListForState (int stateVersion);
+
+// (compatibilidade) número de cenas guardadas por cada versão do estado
 int legacySceneCount (int stateVersion);
-// Converte o número de uma cena da lista antiga (18) para a lista atual (13).
-// As cenas que saíram passam para a mais parecida.
+// (compatibilidade) lista de 18 (≤0.0.8) → lista atual
 int legacySceneToCurrent (int oldIndex);
 constexpr int kNumPalettes = 5;
 constexpr int kNumPalettesV002 = 4; // número de paletas até à 0.0.2 (para converter projetos antigos)
@@ -127,6 +138,8 @@ constexpr int kNumMidiModes = 4;
 constexpr int kNumImageModes = 8;
 constexpr int kNumImageModesV007 = 5;
 constexpr int kNumLineStyles = 5;
+constexpr int kNumPerformance = 3;   // Eco · Equilibrado · Máximo
+enum PerformanceMode { kPerfEco = 0, kPerfBalanced, kPerfMax };
 enum MidiMode { kMidiOff = 0, kMidiScenes, kMidiMemories, kMidiPulses };
 constexpr int kNumSymmetries = 8;
 constexpr int kNumAutoScene = 4;
@@ -142,6 +155,7 @@ extern const char* const kTransitionNames[kNumTransitions];
 extern const char* const kMidiModeNames[kNumMidiModes];
 extern const char* const kImageModeNames[kNumImageModes];
 extern const char* const kLineStyleNames[kNumLineStyles];
+extern const char* const kPerformanceNames[kNumPerformance];
 
 // Duração de cada opção de Transição: tempos (semínimas) e compassos.
 // Duração total = beats + bars * comprimento do compasso.
